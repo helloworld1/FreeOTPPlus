@@ -1,65 +1,129 @@
 package org.fedorahosted.freeotp.util
 
-import android.util.Log
+import androidx.annotation.VisibleForTesting
 import androidx.camera.core.ImageProxy
 import com.google.zxing.BinaryBitmap
 import com.google.zxing.ChecksumException
 import com.google.zxing.FormatException
 import com.google.zxing.NotFoundException
 import com.google.zxing.PlanarYUVLuminanceSource
+import com.google.zxing.Reader
 import com.google.zxing.common.HybridBinarizer
 import com.google.zxing.qrcode.QRCodeReader
+import java.nio.ByteBuffer
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
-class TokenQRCodeDecoder @Inject constructor(private val qrCodeReader: QRCodeReader) {
+class TokenQRCodeDecoder @VisibleForTesting internal constructor(
+    private val qrCodeReader: Reader,
+) {
+    @Inject
+    constructor(qrCodeReader: QRCodeReader) : this(qrCodeReader as Reader)
 
-    private val tag: String = TokenQRCodeDecoder::class.java.simpleName
-
-    private lateinit var imageData: ByteArray
+    private val decodeLock = Any()
+    private var luminanceBuffer = ByteArray(0)
 
     fun parseQRCode(image: ImageProxy): String? {
-
-        // In some phones, row stride is larger than the width. Use row stride instead to avoid
-        // buffer overflow
-        val rowStride = image.planes[0].rowStride
-
-        if (!::imageData.isInitialized) {
-            imageData = ByteArray(rowStride * image.height)
+        val planes = image.planes
+        if (planes.isEmpty()) {
+            return null
+        }
+        val width = image.width
+        val height = image.height
+        if (width <= 0 || height <= 0) {
+            return null
         }
 
-        synchronized(imageData) {
-            // Only Y component of YUV is needed
+        val yPlane = planes[0]
+        val rowStride = yPlane.rowStride
+        val pixelStride = yPlane.pixelStride
+        if (rowStride <= 0 || pixelStride <= 0) {
+            return null
+        }
 
-            val y = image.planes[0]
-            val ySize = y.buffer.remaining()
+        return synchronized(decodeLock) {
+            val packed = extractTightLuminance(
+                yBuffer = yPlane.buffer.duplicate(),
+                width = width,
+                height = height,
+                rowStride = rowStride,
+                pixelStride = pixelStride,
+            ) ?: return@synchronized null
 
-            if (ySize > imageData.size) {
-                imageData = ByteArray(ySize)
-            }
+            val luminanceSource = PlanarYUVLuminanceSource(
+                packed,
+                width,
+                height,
+                0,
+                0,
+                width,
+                height,
+                false,
+            )
 
-            y.buffer.get(imageData, 0, ySize)
-
-            val ls = PlanarYUVLuminanceSource(
-                    imageData, rowStride, image.height,
-                    0, 0, rowStride, image.height, false)
-
-            return try {
-                qrCodeReader.decode(BinaryBitmap(HybridBinarizer(ls))).text
-            } catch (e: NotFoundException) {
-                Log.d(tag, "QR code Not found", e)
+            try {
+                qrCodeReader.decode(BinaryBitmap(HybridBinarizer(luminanceSource))).text
+            } catch (_: NotFoundException) {
                 null
-            } catch (e: ChecksumException) {
-                e.printStackTrace()
-                Log.e(tag, "error parsing qr code", e)
+            } catch (_: ChecksumException) {
                 null
-            } catch (e: FormatException) {
-                Log.e(tag, "error parsing qr code", e)
+            } catch (_: FormatException) {
                 null
             } finally {
                 qrCodeReader.reset()
             }
         }
+    }
+
+    private fun extractTightLuminance(
+        yBuffer: ByteBuffer,
+        width: Int,
+        height: Int,
+        rowStride: Int,
+        pixelStride: Int,
+    ): ByteArray? {
+        val targetSizeLong = width.toLong() * height.toLong()
+        if (targetSizeLong <= 0L || targetSizeLong > MAX_FRAME_PIXELS) {
+            return null
+        }
+        val rowSpanBytes = (width - 1).toLong() * pixelStride.toLong() + 1L
+        if (rowStride.toLong() < rowSpanBytes) {
+            return null
+        }
+        val minRequiredBytes = (height - 1).toLong() * rowStride.toLong() + rowSpanBytes
+        if (yBuffer.remaining().toLong() < minRequiredBytes) {
+            return null
+        }
+
+        val targetSize = targetSizeLong.toInt()
+        if (luminanceBuffer.size != targetSize) {
+            luminanceBuffer = ByteArray(targetSize)
+        }
+        val dst = luminanceBuffer
+        val basePosition = yBuffer.position()
+
+        if (pixelStride == 1 && rowStride == width) {
+            yBuffer.get(dst, 0, targetSize)
+        } else if (pixelStride == 1) {
+            for (row in 0 until height) {
+                yBuffer.position(basePosition + row * rowStride)
+                yBuffer.get(dst, row * width, width)
+            }
+        } else {
+            var dstOffset = 0
+            for (row in 0 until height) {
+                var srcIndex = basePosition + row * rowStride
+                for (col in 0 until width) {
+                    dst[dstOffset++] = yBuffer.get(srcIndex)
+                    srcIndex += pixelStride
+                }
+            }
+        }
+        return dst
+    }
+
+    companion object {
+        private const val MAX_FRAME_PIXELS = 64L * 1024L * 1024L
     }
 }
