@@ -23,6 +23,7 @@
     <string name="digits">Digituak</string>
     <string name="save">Gorde</string>
     <string name="code_copied">Kodea arbelera kopiatu da.</string>
+    <string name="secret_copied">Gako sekretua arbelera kopiatu da.</string>
     <string name="about_freeotp">FreeOTP+-i buruz</string>
     <string name="about_version">FreeOTP+ %1$s (%2$d) bertsioa</string>
     <string name="about_copyright">© 2013 - Red Hat, Inc., et al.\n© 2016 - Liberty</string>

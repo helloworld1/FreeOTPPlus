@@ -183,11 +183,16 @@ class ClipboardUtil @Inject constructor(
         private const val EXTRA_CLIP_ID = "org.fedorahosted.freeotp.CLIP_ID"
         private const val OWN_CLIP_CALLBACK_GRACE_MS = 500L
 
+        @VisibleForTesting
+        @Volatile
+        var showAppCopyFeedbackOverride: Boolean? = null
+
         /**
          * Android 13+ (API 33 / TIRAMISU) displays a system visual clipboard confirmation overlay,
          * so custom in-app "Copied to clipboard" Snackbars/Toasts should only be shown on API <= 32.
          */
         fun shouldShowAppCopyFeedback(sdkInt: Int = Build.VERSION.SDK_INT): Boolean {
+            showAppCopyFeedbackOverride?.let { return it }
             return sdkInt <= Build.VERSION_CODES.S_V2
         }
     }

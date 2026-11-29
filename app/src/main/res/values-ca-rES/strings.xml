@@ -23,6 +23,7 @@
     <string name="digits">Dígits</string>
     <string name="save">Desa</string>
     <string name="code_copied">Codi copiat al porta-retalls.</string>
+    <string name="secret_copied">Clau secreta copiada al porta-retalls.</string>
     <string name="about_freeotp">Quant a FreeOTP+</string>
     <string name="about_version">FreeOTP+ versió %1$s (%2$d)</string>
     <string name="about_copyright">© 2013 - Red Hat, Inc., et al.\n© 2016 - Liberty</string>

@@ -6,7 +6,6 @@ import android.net.Uri
 import android.os.SystemClock
 import android.util.Log
 import android.view.Surface
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.VisibleForTesting
@@ -31,6 +30,8 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -108,12 +109,15 @@ fun ScanTokenScreen(
     onNavigateBack: () -> Unit,
     onQrScanned: (Uri) -> Unit,
     modifier: Modifier = Modifier,
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
+    onShowSnackbar: (Int) -> Unit = {},
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val coroutineScope = rememberCoroutineScope()
     val currentOnNavigateBack by rememberUpdatedState(onNavigateBack)
     val currentOnQrScanned by rememberUpdatedState(onQrScanned)
+    val currentOnShowSnackbar by rememberUpdatedState(onShowSnackbar)
 
     var hasCameraPermission by remember {
         mutableStateOf(
@@ -123,7 +127,7 @@ fun ScanTokenScreen(
     }
 
     val foundTokenFlag = remember { AtomicBoolean(false) }
-    val lastInvalidToastMs = remember { AtomicLong(0L) }
+    val lastInvalidFeedbackMs = remember { AtomicLong(0L) }
     var previewViewRef by remember { mutableStateOf<PreviewView?>(null) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -132,8 +136,8 @@ fun ScanTokenScreen(
         if (granted) {
             hasCameraPermission = true
         } else {
-            Toast.makeText(context, R.string.error_camera_open, Toast.LENGTH_SHORT).show()
             currentOnNavigateBack()
+            currentOnShowSnackbar(R.string.error_camera_open)
         }
     }
 
@@ -141,18 +145,15 @@ fun ScanTokenScreen(
         try {
             val uri = qrText.trim().toUri()
             OtpTokenFactory.createFromUri(uri)
+            snackbarHostState.currentSnackbarData?.dismiss()
             currentOnNavigateBack()
             currentOnQrScanned(uri)
         } catch (e: Exception) {
             Log.w(TAG, "Invalid token URI scanned", e)
             val now = SystemClock.elapsedRealtime()
-            if (now - lastInvalidToastMs.get() > 2_500L) {
-                lastInvalidToastMs.set(now)
-                Toast.makeText(
-                    context,
-                    R.string.invalid_token_uri_received,
-                    Toast.LENGTH_SHORT,
-                ).show()
+            if (now - lastInvalidFeedbackMs.get() > 2_500L) {
+                lastInvalidFeedbackMs.set(now)
+                currentOnShowSnackbar(R.string.invalid_token_uri_received)
             }
             foundTokenFlag.set(false)
         }
@@ -208,8 +209,8 @@ fun ScanTokenScreen(
                         }
                         if (selector == null) {
                             if (!foundTokenFlag.get()) {
-                                Toast.makeText(context, R.string.error_camera_open, Toast.LENGTH_SHORT).show()
                                 currentOnNavigateBack()
+                                currentOnShowSnackbar(R.string.error_camera_open)
                             }
                             return@addListener
                         }
@@ -275,8 +276,8 @@ fun ScanTokenScreen(
                     } catch (e: Exception) {
                         Log.e(TAG, "Failed to start and bind camera", e)
                         if (!foundTokenFlag.get()) {
-                            Toast.makeText(context, R.string.error_camera_open, Toast.LENGTH_SHORT).show()
                             currentOnNavigateBack()
+                            currentOnShowSnackbar(R.string.error_camera_open)
                         }
                     }
                 },
@@ -373,7 +374,10 @@ fun ScanTokenScreen(
                 .align(Alignment.TopStart),
         ) {
             FilledTonalIconButton(
-                onClick = onNavigateBack,
+                onClick = {
+                    snackbarHostState.currentSnackbarData?.dismiss()
+                    onNavigateBack()
+                },
                 colors = IconButtonDefaults.filledTonalIconButtonColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
                     contentColor = MaterialTheme.colorScheme.onSurface,
@@ -388,5 +392,12 @@ fun ScanTokenScreen(
                 )
             }
         }
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .windowInsetsPadding(WindowInsets.systemBars),
+        )
     }
 }

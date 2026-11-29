@@ -1,6 +1,5 @@
 package org.fedorahosted.freeotp.ui.addedit
 
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -41,6 +40,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -49,11 +50,11 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -89,9 +90,9 @@ fun AddTokenScreen(
     onVaultLocked: () -> Unit,
     onShowSnackbar: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     onTokenAdded: (Long, OtpToken) -> Unit = { _, _ -> },
 ) {
-    val context = LocalContext.current
     val currentOnNavigateBack by androidx.compose.runtime.rememberUpdatedState(onNavigateBack)
     val currentOnVaultLocked by androidx.compose.runtime.rememberUpdatedState(onVaultLocked)
     val currentOnShowSnackbar by androidx.compose.runtime.rememberUpdatedState(onShowSnackbar)
@@ -114,7 +115,7 @@ fun AddTokenScreen(
                     }
                 }
                 AddTokenEvent.ImagePickFailed -> {
-                    Toast.makeText(context, R.string.fail_to_add_image, Toast.LENGTH_SHORT).show()
+                    currentOnShowSnackbar(R.string.fail_to_add_image)
                 }
             }
         }
@@ -130,6 +131,7 @@ fun AddTokenScreen(
 
     AddTokenScreenContent(
         state = state,
+        snackbarHostState = snackbarHostState,
         onIssuerChange = viewModel::updateIssuer,
         onLabelChange = viewModel::updateLabel,
         onSecretChange = viewModel::updateSecret,
@@ -194,6 +196,7 @@ internal fun AddTokenScreenContent(
     onCancel: () -> Unit,
     onSubmit: () -> Unit,
     modifier: Modifier = Modifier,
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
 ) {
     val algorithms = stringArrayResource(R.array.algorithms)
     var algorithmExpanded by rememberSaveable { mutableStateOf(false) }
@@ -260,6 +263,9 @@ internal fun AddTokenScreenContent(
                     }
                 }
             }
+        },
+        snackbarHost = {
+            SnackbarHost(hostState = snackbarHostState)
         },
         containerColor = MaterialTheme.colorScheme.surface,
     ) { innerPadding ->

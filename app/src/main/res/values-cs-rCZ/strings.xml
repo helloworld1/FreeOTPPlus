@@ -23,6 +23,7 @@
     <string name="digits">Číslice</string>
     <string name="save">Uložit</string>
     <string name="code_copied">Kód zkopírován do schránky.</string>
+    <string name="secret_copied">Tajný klíč zkopírován do schránky.</string>
     <string name="about_freeotp">O aplikaci FreeOTP+</string>
     <string name="about_version">FreeOTP+ verze %1$s (%2$d)</string>
     <string name="about_copyright">© 2013 - Red Hat, Inc., et al.\n© 2016 - Liberty</string>

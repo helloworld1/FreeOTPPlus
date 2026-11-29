@@ -337,7 +337,7 @@ class AddTokenViewModel @Inject constructor(
                 }
             } catch (_: Exception) {
                 _uiState.update { it.copy(isSubmitting = false) }
-                dispatchResult(AddTokenSubmitResult.Error(R.string.invalid_token_uri_received))
+                dispatchResult(AddTokenSubmitResult.Error(R.string.invalid_token))
             }
         }
     }

@@ -23,6 +23,7 @@
     <string name="digits">ספרות</string>
     <string name="save">שמירה</string>
     <string name="code_copied">הקוד הועתק ללוח.</string>
+    <string name="secret_copied">המפתח הסודי הועתק ללוח.</string>
     <string name="about_freeotp">אודות FreeOTP+&#x200E;</string>
     <string name="about_version">גרסת FreeOTP+&#x200E; %1$s (%2$d)</string>
     <string name="about_copyright">© 2013 - Red Hat, Inc., et al.\n© 2016 - Liberty</string>

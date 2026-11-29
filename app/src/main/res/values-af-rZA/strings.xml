@@ -23,6 +23,7 @@
     <string name="digits">Syfers</string>
     <string name="save">Stoor</string>
     <string name="code_copied">Kode na knipbord gekopieer.</string>
+    <string name="secret_copied">Geheime sleutel na knipbord gekopieer.</string>
     <string name="about_freeotp">Oor FreeOTP+</string>
     <string name="about_version">FreeOTP+ Weergawe %1$s (%2$d)</string>
     <string name="about_copyright">© 2013 - Red Hat, Inc., et al.\n© 2016 - Liberty</string>

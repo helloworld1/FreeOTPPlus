@@ -23,6 +23,7 @@
     <string name="digits">Dígitos</string>
     <string name="save">Salvar</string>
     <string name="code_copied">Código copiado para a área de transferência.</string>
+    <string name="secret_copied">Chave secreta copiada para a área de transferência.</string>
     <string name="about_freeotp">Sobre o FreeOTP+</string>
     <string name="about_version">FreeOTP+ versão %1$s (%2$d)</string>
     <string name="about_copyright">© 2013 - Red Hat, Inc., et al.\n© 2016 - Liberty</string>

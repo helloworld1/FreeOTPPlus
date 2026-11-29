@@ -616,7 +616,7 @@ class TokenEncryptionTest {
             composeRule.awaitTextDisplayed(string(R.string.invalid_token))
             scenario.onActivity { it.dismissSnackbar() }
 
-            // 4. EditTokenScreen -> Click to display secret -> shows invalid_token and keeps "Click to display"
+            // 4. EditTokenScreen -> Click to display secret -> shows invalid_token Snackbar immediately on EditTokenScreen
             scenario.onActivity { activity ->
                 activity.navigateToEditToken(corruptedTokenId)
             }
@@ -625,13 +625,13 @@ class TokenEncryptionTest {
                 .performScrollTo()
                 .assertTextEquals(string(R.string.click_to_display))
                 .performClick()
+            composeRule.awaitTextDisplayed(string(R.string.invalid_token))
             composeRule.onNodeWithTag(UiTestTags.DETAIL_SECRET)
                 .assertTextEquals(string(R.string.click_to_display))
 
-            scenario.onActivity { activity ->
-                activity.navigateBack()
-            }
+            composeRule.onNodeWithTag(UiTestTags.NAV_BACK_BUTTON).performClick()
             composeRule.awaitTokenCardCount(1)
+            composeRule.onNodeWithText(string(R.string.invalid_token)).assertDoesNotExist()
 
             // 5. Concurrent vault lock right before tapping a token card -> transitions to Unlock dialog cleanly
             scenario.onActivity { activity ->

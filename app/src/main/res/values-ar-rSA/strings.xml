@@ -23,6 +23,7 @@
     <string name="digits">عدد الأرقام</string>
     <string name="save">حفظ</string>
     <string name="code_copied">تم نسخ الرمز إلى الحافظة.</string>
+    <string name="secret_copied">تم نسخ المفتاح السري إلى الحافظة.</string>
     <string name="about_freeotp">حول FreeOTP+&#x200E;</string>
     <string name="about_version">FreeOTP+&#x200E; الإصدار %1$s (%2$d)</string>
     <string name="about_copyright">© 2013 - Red Hat, Inc., et al.\n© 2016 - Liberty</string>

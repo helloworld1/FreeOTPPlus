@@ -34,6 +34,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.fedorahosted.freeotp.R
@@ -224,6 +225,17 @@ class MainActivity : AppCompatActivity() {
         viewModel.emitSnackbar(messageRes = messageRes, duration = duration)
     }
 
+    private fun copySensitiveTextWithFeedback(
+        label: CharSequence?,
+        text: CharSequence,
+        @StringRes feedbackMessageRes: Int,
+    ) {
+        clipboardUtil.copySensitiveText(label, text)
+        if (ClipboardUtil.shouldShowAppCopyFeedback()) {
+            showSnackbar(feedbackMessageRes)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -277,7 +289,7 @@ class MainActivity : AppCompatActivity() {
             val deleteTokenId by viewModel.deleteTokenIdFlow.collectAsStateWithLifecycle()
 
             LaunchedEffect(snackbarHostState) {
-                viewModel.snackbarEvents.collect { req ->
+                viewModel.snackbarEvents.collectLatest { req ->
                     snackbarHostState.currentSnackbarData?.dismiss()
                     snackbarHostState.showSnackbar(
                         message = getString(req.messageRes),
@@ -311,16 +323,18 @@ class MainActivity : AppCompatActivity() {
                 onShareToOtherApps = ::handleShareTokenToOtherApps,
                 onRequestRevealSecret = ::handleRevealTokenSecret,
                 onCopySensitiveSecret = { plainSecret ->
-                    clipboardUtil.copySensitiveText(getString(R.string.secret), plainSecret)
-                    if (ClipboardUtil.shouldShowAppCopyFeedback()) {
-                        showSnackbar(R.string.code_copied)
-                    }
+                    copySensitiveTextWithFeedback(
+                        label = getString(R.string.secret),
+                        text = plainSecret,
+                        feedbackMessageRes = R.string.secret_copied,
+                    )
                 },
                 onCopyShareQrUri = { uriString ->
-                    clipboardUtil.copySensitiveText(getString(R.string.share_qr_code), uriString)
-                    if (ClipboardUtil.shouldShowAppCopyFeedback()) {
-                        showSnackbar(R.string.token_uri_copied)
-                    }
+                    copySensitiveTextWithFeedback(
+                        label = getString(R.string.share_qr_code),
+                        text = uriString,
+                        feedbackMessageRes = R.string.token_uri_copied,
+                    )
                 },
                 onShowSnackbar = ::showSnackbar,
                 onVaultLocked = {
@@ -703,10 +717,11 @@ class MainActivity : AppCompatActivity() {
                     (copyMode == CopyToClipboardMode.TAP_REVEALED || token.tokenType == OtpTokenType.HOTP)
                 ) {
                     if (copyMode != CopyToClipboardMode.OFF) {
-                        clipboardUtil.copySensitiveText(null, alreadyRevealedCode)
-                        if (ClipboardUtil.shouldShowAppCopyFeedback()) {
-                            showSnackbar(R.string.code_copied)
-                        }
+                        copySensitiveTextWithFeedback(
+                            label = null,
+                            text = alreadyRevealedCode,
+                            feedbackMessageRes = R.string.code_copied,
+                        )
                     }
                     return@launch
                 }
@@ -780,10 +795,11 @@ class MainActivity : AppCompatActivity() {
         }
 
         if (copyMode == CopyToClipboardMode.ON_REVEAL) {
-            clipboardUtil.copySensitiveText(null, code)
-            if (ClipboardUtil.shouldShowAppCopyFeedback()) {
-                showSnackbar(R.string.code_copied)
-            }
+            copySensitiveTextWithFeedback(
+                label = null,
+                text = code,
+                feedbackMessageRes = R.string.code_copied,
+            )
         }
 
         viewModel.putActiveTokenCode(token.id, codes)
@@ -1018,7 +1034,7 @@ class MainActivity : AppCompatActivity() {
             true
         } catch (e: ActivityNotFoundException) {
             Log.e(TAG, "Cannot find activity", e)
-            Toast.makeText(applicationContext, getString(R.string.launch_file_browser_failure), Toast.LENGTH_SHORT).show()
+            showSnackbar(R.string.launch_file_browser_failure)
             false
         }
     }

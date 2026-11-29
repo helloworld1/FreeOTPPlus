@@ -23,6 +23,7 @@
     <string name="digits">Chiffres</string>
     <string name="save">Enregistrer</string>
     <string name="code_copied">Code copié dans le presse-papiers.</string>
+    <string name="secret_copied">Clé secrète copiée dans le presse-papiers.</string>
     <string name="about_freeotp">À propos de FreeOTP+</string>
     <string name="about_version">FreeOTP+ version %1$s (%2$d)</string>
     <string name="about_copyright">© 2013 - Red Hat, Inc., et al.\n© 2016 - Liberty</string>

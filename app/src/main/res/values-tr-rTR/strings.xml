@@ -23,6 +23,7 @@
     <string name="digits">Basamak Sayısı</string>
     <string name="save">Kaydet</string>
     <string name="code_copied">Kod panoya kopyalandı.</string>
+    <string name="secret_copied">Gizli anahtar panoya kopyalandı.</string>
     <string name="about_freeotp">FreeOTP+ Hakkında</string>
     <string name="about_version">FreeOTP+ Sürüm %1$s (%2$d)</string>
     <string name="about_copyright">© 2013 - Red Hat, Inc., et al.\n© 2016 - Liberty</string>

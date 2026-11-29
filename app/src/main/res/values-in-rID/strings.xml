@@ -23,6 +23,7 @@
     <string name="digits">Digit</string>
     <string name="save">Simpan</string>
     <string name="code_copied">Kode telah disalin ke papan klip.</string>
+    <string name="secret_copied">Kunci rahasia telah disalin ke papan klip.</string>
     <string name="about_freeotp">Tentang FreeOTP+</string>
     <string name="about_version">FreeOTP+ Versi %1$s (%2$d)</string>
     <string name="about_copyright">© 2013 - Red Hat, Inc., et al.\n© 2016 - Liberty</string>

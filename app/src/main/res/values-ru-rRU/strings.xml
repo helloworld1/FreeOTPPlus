@@ -23,6 +23,7 @@
     <string name="digits">Цифры</string>
     <string name="save">Сохранить</string>
     <string name="code_copied">Код скопирован в буфер обмена.</string>
+    <string name="secret_copied">Секретный ключ скопирован в буфер обмена.</string>
     <string name="about_freeotp">О приложении FreeOTP+</string>
     <string name="about_version">FreeOTP+ версия %1$s (%2$d)</string>
     <string name="about_copyright">© 2013 - Red Hat, Inc., et al.\n© 2016 - Liberty</string>

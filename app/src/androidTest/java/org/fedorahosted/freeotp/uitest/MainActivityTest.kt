@@ -63,6 +63,7 @@ import org.fedorahosted.freeotp.uitest.TestWaitUtil.openOverflowMenu
 import org.fedorahosted.freeotp.util.AuthenticationUtil
 import org.fedorahosted.freeotp.util.COPY_TO_CLIPBOARD_KEY
 import org.fedorahosted.freeotp.util.COPY_TO_CLIPBOARD_MODE_KEY
+import org.fedorahosted.freeotp.util.ClipboardUtil
 import org.fedorahosted.freeotp.util.CopyToClipboardMode
 import org.junit.Before
 import org.junit.Rule
@@ -1128,6 +1129,56 @@ class MainActivityTest {
             }
         } finally {
             TokenCardConfig.hotpCooldownMsOverride = null
+        }
+    }
+
+    @Test
+    fun testAddAndEditScreenSnackbarsAndUnifiedSecretCopyFeedback() {
+        try {
+            // 1. AddTokenScreen mounts SnackbarHost so failure Snackbars display immediately (no stall)
+            //    and dismiss cleanly when navigating back
+            composeRule.openAddTokenFromFab()
+            composeRule.awaitTagDisplayed(UiTestTags.LABEL_INPUT)
+            activityRule.scenario.onActivity { activity ->
+                activity.showSnackbar(R.string.fail_to_add_image)
+            }
+
+            composeRule.awaitTextDisplayed(string(R.string.fail_to_add_image))
+            composeRule.onNodeWithTag(UiTestTags.NAV_BACK_BUTTON).performClick()
+            composeRule.awaitTagDisplayed(UiTestTags.FAB_MENU_BUTTON)
+            composeRule.onNodeWithText(string(R.string.fail_to_add_image)).assertDoesNotExist()
+
+            // 2. EditTokenScreen copies revealed secret using unified API <= 32 Snackbar vs API 33+ system feedback
+            populateTestData()
+            composeRule.awaitTokenCardCount(2)
+            composeRule.onNodeWithTag(UiTestTags.tokenMenuButtonTag(1L)).performClick()
+            composeRule.onNodeWithText(string(R.string.edit)).performClick()
+
+            composeRule.awaitTagDisplayed(UiTestTags.DETAIL_SECRET)
+            composeRule.onNodeWithTag(UiTestTags.DETAIL_SECRET)
+                .performScrollTo()
+                .performClick()
+            composeRule.awaitTagDisplayed(UiTestTags.COPY_SECRET_BUTTON)
+
+            // API <= 32: shows dedicated "Secret copied to clipboard." Snackbar immediately on EditTokenScreen
+            ClipboardUtil.showAppCopyFeedbackOverride = true
+            setClipboardSentinel("SENTINEL_SECRET_32")
+            composeRule.onNodeWithTag(UiTestTags.COPY_SECRET_BUTTON).performClick()
+            composeRule.waitUntil(5_000L) { readClipboardText() == TestData.OTP_HOTP_TOKEN_1.secret }
+            composeRule.awaitTextDisplayed(string(R.string.secret_copied))
+
+            // API 33+: relies on OS clipboard feedback (no in-app Snackbar)
+            activityRule.scenario.onActivity { it.dismissSnackbar() }
+            composeRule.waitForIdle()
+            ClipboardUtil.showAppCopyFeedbackOverride = false
+            setClipboardSentinel("SENTINEL_SECRET_33")
+            composeRule.onNodeWithTag(UiTestTags.COPY_SECRET_BUTTON).performClick()
+            composeRule.waitUntil(5_000L) { readClipboardText() == TestData.OTP_HOTP_TOKEN_1.secret }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText(string(R.string.secret_copied)).assertDoesNotExist()
+            composeRule.onNodeWithText(string(R.string.code_copied)).assertDoesNotExist()
+        } finally {
+            ClipboardUtil.showAppCopyFeedbackOverride = null
         }
     }
 

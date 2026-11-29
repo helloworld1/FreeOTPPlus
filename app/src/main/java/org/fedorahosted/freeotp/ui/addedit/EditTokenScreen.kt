@@ -1,6 +1,5 @@
 package org.fedorahosted.freeotp.ui.addedit
 
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -36,13 +35,14 @@ import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,7 +53,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -90,11 +89,13 @@ fun EditTokenScreen(
     onNavigateBack: () -> Unit,
     onRequestRevealSecret: (token: OtpToken, onRevealed: (String) -> Unit) -> Unit,
     onCopySensitiveSecret: (String) -> Unit,
+    onShowSnackbar: (Int) -> Unit = {},
     onCounterEdited: (Long) -> Unit = {},
     modifier: Modifier = Modifier,
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
 ) {
-    val context = LocalContext.current
     val currentOnNavigateBack by androidx.compose.runtime.rememberUpdatedState(onNavigateBack)
+    val currentOnShowSnackbar by androidx.compose.runtime.rememberUpdatedState(onShowSnackbar)
     val currentOnCounterEdited by androidx.compose.runtime.rememberUpdatedState(onCounterEdited)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var showSourceChooser by rememberSaveable { mutableStateOf(false) }
@@ -114,7 +115,7 @@ fun EditTokenScreen(
                     currentOnNavigateBack()
                 }
                 EditTokenEvent.ImagePickFailed -> {
-                    Toast.makeText(context, R.string.fail_to_add_image, Toast.LENGTH_SHORT).show()
+                    currentOnShowSnackbar(R.string.fail_to_add_image)
                 }
             }
         }
@@ -137,6 +138,7 @@ fun EditTokenScreen(
     EditTokenScreenContent(
         state = state,
         revealedSecret = state.revealedSecret,
+        snackbarHostState = snackbarHostState,
         onIssuerChange = viewModel::updateIssuer,
         onLabelChange = viewModel::updateLabel,
         onCounterChange = viewModel::updateCounter,
@@ -211,6 +213,7 @@ internal fun EditTokenScreenContent(
     onCancel: () -> Unit,
     onSave: () -> Unit,
     modifier: Modifier = Modifier,
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
 ) {
     val storedToken = state.storedToken
 
@@ -297,6 +300,9 @@ internal fun EditTokenScreenContent(
                     )
                 }
             }
+        },
+        snackbarHost = {
+            SnackbarHost(hostState = snackbarHostState)
         },
         containerColor = MaterialTheme.colorScheme.surface,
     ) { innerPadding ->

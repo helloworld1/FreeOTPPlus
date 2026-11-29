@@ -221,7 +221,11 @@ fun FreeOtpApp(
                             val addViewModel: AddTokenViewModel = hiltViewModel()
                             AddTokenScreen(
                                 viewModel = addViewModel,
-                                onNavigateBack = { navController.popBackStack() },
+                                snackbarHostState = snackbarHostState,
+                                onNavigateBack = {
+                                    snackbarHostState.currentSnackbarData?.dismiss()
+                                    navController.popBackStack()
+                                },
                                 onVaultLocked = onVaultLocked,
                                 onShowSnackbar = onShowSnackbar,
                                 onTokenAdded = viewModel::onTokenAdded,
@@ -248,9 +252,14 @@ fun FreeOtpApp(
                             EditTokenScreen(
                                 tokenId = tokenId,
                                 viewModel = editViewModel,
-                                onNavigateBack = { navController.popBackStack() },
+                                snackbarHostState = snackbarHostState,
+                                onNavigateBack = {
+                                    snackbarHostState.currentSnackbarData?.dismiss()
+                                    navController.popBackStack()
+                                },
                                 onRequestRevealSecret = onRequestRevealSecret,
                                 onCopySensitiveSecret = onCopySensitiveSecret,
+                                onShowSnackbar = onShowSnackbar,
                                 onCounterEdited = viewModel::removeActiveTokenCode,
                             )
                         }
@@ -259,6 +268,8 @@ fun FreeOtpApp(
                             ScanTokenScreen(
                                 tokenQRCodeDecoder = tokenQRCodeDecoder,
                                 executorService = executorService,
+                                snackbarHostState = snackbarHostState,
+                                onShowSnackbar = onShowSnackbar,
                                 onNavigateBack = {
                                     if (navController.currentDestination?.route == FreeOtpDestination.SCAN_TOKEN) {
                                         navController.popBackStack()
@@ -270,7 +281,11 @@ fun FreeOtpApp(
 
                         composable(FreeOtpDestination.ABOUT) {
                             AboutScreen(
-                                onNavigateBack = { navController.popBackStack() },
+                                snackbarHostState = snackbarHostState,
+                                onNavigateBack = {
+                                    snackbarHostState.currentSnackbarData?.dismiss()
+                                    navController.popBackStack()
+                                },
                             )
                         }
                     }
