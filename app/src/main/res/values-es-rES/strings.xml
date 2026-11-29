@@ -169,4 +169,6 @@
     <string name="import_aegis_failed_text">Error al importar JSON de Aegis. El archivo no es válido o está dañado.</string>
     <string name="import_json_encrypted_message">Introduzca la clave de cifrado utilizada al exportar esta copia de seguridad y elija cómo importar los tokens.</string>
     <string name="import_json_unencrypted_message">Elija cómo importar los tokens de esta copia de seguridad JSON de FreeOTP+.</string>
+    <string name="decrease_counter">Disminuir contador</string>
+    <string name="increase_counter">Aumentar contador</string>
 </resources>

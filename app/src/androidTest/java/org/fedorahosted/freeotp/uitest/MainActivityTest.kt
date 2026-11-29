@@ -992,6 +992,145 @@ class MainActivityTest {
         assertThat(displayedCode.matches(Regex("^\\d{3} \\d{3}$"))).isTrue()
     }
 
+    @Test
+    fun testEditHotpCounterStepperRestoreAndResyncCode() {
+        var hotpId = 0L
+        activityRule.scenario.onActivity { activity ->
+            hotpId = runBlocking {
+                activity.otpTokenDatabase.otpTokenDao().insert(
+                    OtpTokenFactory.create(
+                        type = OtpTokenType.HOTP,
+                        issuer = "RFC4226",
+                        label = "resync@example.com",
+                        secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+                        algorithm = "SHA1",
+                        digits = 6,
+                        initialCounter = 1L,
+                    )
+                )
+            }
+        }
+
+        composeRule.awaitTokenCardCount(1)
+        // Reveal Count=1 ("287 082"), advancing stored counter to 2 while keeping "287 082" visible
+        composeRule.clickCardAtPosition(0)
+        composeRule.assertCardAtPositionHasText(0, "287 082")
+        composeRule.onNodeWithTag(UiTestTags.tokenCounterValueTag(hotpId), useUnmergedTree = true)
+            .assertTextEquals("2")
+
+        // Open EditTokenScreen
+        composeRule.onNodeWithTag(UiTestTags.tokenMenuButtonTag(hotpId)).performClick()
+        composeRule.onNodeWithText(string(R.string.edit)).performClick()
+
+        composeRule.awaitTagDisplayed(UiTestTags.DETAIL_INTERVAL_OR_COUNTER)
+        composeRule.onNodeWithTag(UiTestTags.DETAIL_INTERVAL_OR_COUNTER)
+            .performScrollTo()
+            .assertTextEquals("2")
+        composeRule.onNodeWithTag(UiTestTags.SAVE_BUTTON).assertIsNotEnabled()
+        composeRule.onNodeWithTag(UiTestTags.RESTORE_DEFAULTS_BUTTON).assertIsNotEnabled()
+
+        // Step down to 0 -> decrement button disables at 0, Save & Restore Defaults enable
+        composeRule.onNodeWithTag(UiTestTags.HOTP_COUNTER_DECREMENT_BUTTON)
+            .performScrollTo()
+            .assertIsEnabled()
+            .performClick()
+        composeRule.onNodeWithTag(UiTestTags.DETAIL_INTERVAL_OR_COUNTER).assertTextEquals("1")
+        composeRule.onNodeWithTag(UiTestTags.HOTP_COUNTER_DECREMENT_BUTTON).performClick()
+        composeRule.onNodeWithTag(UiTestTags.DETAIL_INTERVAL_OR_COUNTER).assertTextEquals("0")
+        composeRule.onNodeWithTag(UiTestTags.HOTP_COUNTER_DECREMENT_BUTTON).assertIsNotEnabled()
+        composeRule.onNodeWithTag(UiTestTags.SAVE_BUTTON).assertIsEnabled()
+        composeRule.onNodeWithTag(UiTestTags.RESTORE_DEFAULTS_BUTTON).assertIsEnabled()
+
+        // Step up to 1, then Restore Defaults -> resets back to "2"
+        composeRule.onNodeWithTag(UiTestTags.HOTP_COUNTER_INCREMENT_BUTTON).performClick()
+        composeRule.onNodeWithTag(UiTestTags.DETAIL_INTERVAL_OR_COUNTER).assertTextEquals("1")
+        composeRule.onNodeWithTag(UiTestTags.RESTORE_DEFAULTS_BUTTON).performClick()
+        composeRule.onNodeWithTag(UiTestTags.DETAIL_INTERVAL_OR_COUNTER).assertTextEquals("2")
+        composeRule.onNodeWithTag(UiTestTags.SAVE_BUTTON).assertIsNotEnabled()
+        composeRule.onNodeWithTag(UiTestTags.RESTORE_DEFAULTS_BUTTON).assertIsNotEnabled()
+
+        // Empty or overflow input disables Save while keeping Restore Defaults enabled
+        composeRule.onNodeWithTag(UiTestTags.DETAIL_INTERVAL_OR_COUNTER).performTextReplacement("")
+        composeRule.onNodeWithTag(UiTestTags.SAVE_BUTTON).assertIsNotEnabled()
+        composeRule.onNodeWithTag(UiTestTags.RESTORE_DEFAULTS_BUTTON).assertIsEnabled()
+
+        composeRule.onNodeWithTag(UiTestTags.DETAIL_INTERVAL_OR_COUNTER)
+            .performTextReplacement("99999999999999999999")
+        composeRule.onNodeWithTag(UiTestTags.SAVE_BUTTON).assertIsNotEnabled()
+
+        // Resync counter to 5 and Save
+        composeRule.onNodeWithTag(UiTestTags.DETAIL_INTERVAL_OR_COUNTER).performTextReplacement("5")
+        composeRule.onNodeWithTag(UiTestTags.SAVE_BUTTON).assertIsEnabled().performClick()
+
+        // Stale revealed code ("287 082") is cleared, counter badge shows "5", and next tap reveals Count=5 ("254 676")
+        composeRule.awaitTokenCardCount(1)
+        composeRule.assertCardAtPositionHasText(0, "--- ---")
+        composeRule.onNodeWithTag(UiTestTags.tokenCounterValueTag(hotpId), useUnmergedTree = true)
+            .assertTextEquals("5")
+        composeRule.clickCardAtPosition(0)
+        composeRule.assertCardAtPositionHasText(0, "254 676")
+        composeRule.onNodeWithTag(UiTestTags.tokenCounterValueTag(hotpId), useUnmergedTree = true)
+            .assertTextEquals("6")
+    }
+
+    @Test
+    fun testHotpRapidDoubleTapAndRevealedCardTapNeverDoubleIncrement() {
+        TokenCardConfig.hotpCooldownMsOverride = 300L
+        try {
+            populateTestData()
+            composeRule.awaitTokenCardCount(2)
+
+            // 1. Synchronous rapid multi-tap burst on unrevealed HOTP (card + card + # Counter in one UI frame)
+            //    must increment counter strictly once (0 -> 1) and reveal "047 701".
+            activityRule.scenario.onActivity { activity ->
+                val hotpToken = runBlocking { activity.otpTokenDatabase.otpTokenDao().get(1L).first()!! }
+                activity.handleTokenCardClick(hotpToken)
+                activity.handleTokenCardClick(hotpToken)
+                activity.handleAdvanceHotpCounter(hotpToken)
+            }
+
+            composeRule.assertCardAtPositionHasText(0, "047 701")
+            composeRule.onNodeWithTag(UiTestTags.tokenCounterValueTag(1L), useUnmergedTree = true)
+                .assertTextEquals("1")
+
+            // 2. Wait for the 300ms "# Counter" cooldown to expire; tapping the revealed HOTP card body in
+            //    default ON_REVEAL mode must copy "047701" WITHOUT burning another counter!
+            composeRule.waitUntil(5_000L) {
+                runCatching {
+                    composeRule.onNodeWithTag(UiTestTags.tokenCounterContainerTag(1L)).assertIsEnabled()
+                    true
+                }.getOrDefault(false)
+            }
+            setClipboardSentinel("SENTINEL_AFTER_COOLDOWN")
+            composeRule.clickCardAtPosition(0)
+            composeRule.waitUntil(5_000L) { readClipboardText() == "047701" }
+            composeRule.assertCardAtPositionHasText(0, "047 701")
+            composeRule.onNodeWithTag(UiTestTags.tokenCounterValueTag(1L), useUnmergedTree = true)
+                .assertTextEquals("1")
+
+            // 3. In "Off" clipboard mode, revealed HOTP card body is disabled while "# Counter" advances 1 -> 2
+            composeRule.openOverflowMenu()
+            composeRule.onNodeWithText(string(R.string.copy_to_clipboard)).performClick()
+            composeRule.awaitNodeDisplayed(copyRadioMatcher(R.string.copy_to_clipboard_off))
+            composeRule.onNode(copyRadioMatcher(R.string.copy_to_clipboard_off)).performClick()
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag(UiTestTags.tokenCardTag(1L)).assertIsNotEnabled()
+            composeRule.onNodeWithTag(UiTestTags.tokenCounterContainerTag(1L))
+                .assertIsEnabled()
+                .performClick()
+            composeRule.waitUntil(5_000L) {
+                runCatching {
+                    composeRule.onNodeWithTag(UiTestTags.tokenCounterValueTag(1L), useUnmergedTree = true)
+                        .assertTextEquals("2")
+                    true
+                }.getOrDefault(false)
+            }
+        } finally {
+            TokenCardConfig.hotpCooldownMsOverride = null
+        }
+    }
+
     private fun copyRadioMatcher(titleRes: Int): SemanticsMatcher {
         return SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton) and
             hasText(string(titleRes))

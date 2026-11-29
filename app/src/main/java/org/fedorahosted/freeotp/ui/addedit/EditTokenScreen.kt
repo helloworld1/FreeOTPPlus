@@ -33,6 +33,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -57,8 +58,11 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
@@ -77,7 +81,6 @@ import org.fedorahosted.freeotp.ui.components.UiTestTags
 import org.fedorahosted.freeotp.ui.dialogs.BuiltInIconPickerDialog
 import org.fedorahosted.freeotp.ui.dialogs.TokenImageSourceChooserDialog
 import org.fedorahosted.freeotp.ui.theme.FreeOtpTheme
-import org.fedorahosted.freeotp.ui.tokenlist.TokenDisplayUtil
 import org.fedorahosted.freeotp.util.ThemeMode
 
 @Composable
@@ -87,10 +90,12 @@ fun EditTokenScreen(
     onNavigateBack: () -> Unit,
     onRequestRevealSecret: (token: OtpToken, onRevealed: (String) -> Unit) -> Unit,
     onCopySensitiveSecret: (String) -> Unit,
+    onCounterEdited: (Long) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val currentOnNavigateBack by androidx.compose.runtime.rememberUpdatedState(onNavigateBack)
+    val currentOnCounterEdited by androidx.compose.runtime.rememberUpdatedState(onCounterEdited)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var showSourceChooser by rememberSaveable { mutableStateOf(false) }
     var showBuiltInPicker by rememberSaveable { mutableStateOf(false) }
@@ -102,7 +107,12 @@ fun EditTokenScreen(
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
-                EditTokenEvent.Saved -> currentOnNavigateBack()
+                is EditTokenEvent.Saved -> {
+                    if (event.counterChanged) {
+                        currentOnCounterEdited(event.tokenId)
+                    }
+                    currentOnNavigateBack()
+                }
                 EditTokenEvent.ImagePickFailed -> {
                     Toast.makeText(context, R.string.fail_to_add_image, Toast.LENGTH_SHORT).show()
                 }
@@ -129,6 +139,9 @@ fun EditTokenScreen(
         revealedSecret = state.revealedSecret,
         onIssuerChange = viewModel::updateIssuer,
         onLabelChange = viewModel::updateLabel,
+        onCounterChange = viewModel::updateCounter,
+        onDecrementCounter = viewModel::decrementCounter,
+        onIncrementCounter = viewModel::incrementCounter,
         onToggleCategory = viewModel::toggleCategory,
         onCreateCategory = viewModel::createAndSelectCategory,
         onAvatarClick = { showSourceChooser = true },
@@ -185,6 +198,9 @@ internal fun EditTokenScreenContent(
     revealedSecret: String?,
     onIssuerChange: (String) -> Unit,
     onLabelChange: (String) -> Unit,
+    onCounterChange: (String) -> Unit,
+    onDecrementCounter: () -> Unit,
+    onIncrementCounter: () -> Unit,
     onToggleCategory: (String) -> Unit,
     onCreateCategory: (String) -> Unit,
     onAvatarClick: () -> Unit,
@@ -439,15 +455,68 @@ internal fun EditTokenScreenContent(
                         Spacer(modifier = Modifier.height(10.dp))
 
                         val isHotp = storedToken.tokenType == OtpTokenType.HOTP
-                        DetailRow(
-                            label = stringResource(if (isHotp) R.string.counter else R.string.interval),
-                            value = if (isHotp) {
-                                TokenDisplayUtil.formatHotpCounter(storedToken.counter)
-                            } else {
-                                storedToken.period.toString()
-                            },
-                            valueTestTag = UiTestTags.DETAIL_INTERVAL_OR_COUNTER,
-                        )
+                        if (isHotp) {
+                            val counterLabel = stringResource(R.string.counter)
+                            Text(
+                                text = counterLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                OutlinedTextField(
+                                    value = state.counter,
+                                    onValueChange = onCounterChange,
+                                    singleLine = true,
+                                    isError = state.isCounterError,
+                                    textStyle = MaterialTheme.typography.bodyLarge.copy(
+                                        fontFamily = FontFamily.Monospace,
+                                        textDirection = TextDirection.Ltr,
+                                    ),
+                                    keyboardOptions = KeyboardOptions(
+                                        keyboardType = KeyboardType.Number,
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .semantics { contentDescription = counterLabel }
+                                        .testTag(UiTestTags.DETAIL_INTERVAL_OR_COUNTER),
+                                )
+                                OutlinedIconButton(
+                                    onClick = onDecrementCounter,
+                                    enabled = state.canDecrementCounter,
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag(UiTestTags.HOTP_COUNTER_DECREMENT_BUTTON),
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.minus_24px),
+                                        contentDescription = stringResource(R.string.decrease_counter),
+                                    )
+                                }
+                                OutlinedIconButton(
+                                    onClick = onIncrementCounter,
+                                    enabled = state.canIncrementCounter,
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag(UiTestTags.HOTP_COUNTER_INCREMENT_BUTTON),
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.add_24px),
+                                        contentDescription = stringResource(R.string.increase_counter),
+                                    )
+                                }
+                            }
+                        } else {
+                            DetailRow(
+                                label = stringResource(R.string.interval),
+                                value = storedToken.period.toString(),
+                                valueTestTag = UiTestTags.DETAIL_INTERVAL_OR_COUNTER,
+                            )
+                        }
                         Spacer(modifier = Modifier.height(10.dp))
 
                         Text(
@@ -629,14 +698,19 @@ private fun EditTokenScreenPreview() {
                 initialIssuer = "GitHub",
                 initialLabel = "octocat@github.com",
                 initialCategories = listOf("Work"),
+                initialCounter = "12",
                 issuer = "GitHub",
                 label = "octocat@github.com",
                 knownCategories = listOf("Personal", "Work"),
                 selectedCategories = listOf("Work"),
+                counter = "12",
             ),
             revealedSecret = null,
             onIssuerChange = {},
             onLabelChange = {},
+            onCounterChange = {},
+            onDecrementCounter = {},
+            onIncrementCounter = {},
             onToggleCategory = {},
             onCreateCategory = {},
             onAvatarClick = {},

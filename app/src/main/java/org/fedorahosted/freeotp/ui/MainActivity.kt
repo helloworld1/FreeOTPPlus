@@ -64,6 +64,7 @@ import org.fedorahosted.freeotp.ui.dialogs.ScreenLockRequiredDialog
 import org.fedorahosted.freeotp.ui.dialogs.SetEncryptionKeyDialog
 import org.fedorahosted.freeotp.ui.dialogs.SortConfirmationDialog
 import org.fedorahosted.freeotp.ui.navigation.FreeOtpDestination
+import org.fedorahosted.freeotp.ui.tokenlist.TokenCardConfig
 import org.fedorahosted.freeotp.util.AppSessionManager
 import org.fedorahosted.freeotp.util.AuthenticationUtil
 import org.fedorahosted.freeotp.util.ClipboardUtil
@@ -682,38 +683,68 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun handleTokenCardClick(clickedToken: OtpToken) {
-        lifecycleScope.launch {
-            val token = otpTokenDatabase.otpTokenDao().get(clickedToken.id).first() ?: return@launch
-            if (token.encryptionType == EncryptionType.ENCRYPTED && !tokenCryptoManager.isUnlocked()) {
-                viewModel.onSessionStart()
-                return@launch
-            }
-
-            val copyMode = settings.copyToClipboardMode
-            val alreadyRevealedCode = viewModel.getActiveTokenCode(token.id)
-                ?.currentCode
-                ?.takeIf { it.isNotEmpty() }
-            if (copyMode == CopyToClipboardMode.TAP_REVEALED && alreadyRevealedCode != null) {
-                clipboardUtil.copySensitiveText(null, alreadyRevealedCode)
-                if (ClipboardUtil.shouldShowAppCopyFeedback()) {
-                    showSnackbar(R.string.code_copied)
+    @VisibleForTesting
+    internal fun handleTokenCardClick(clickedToken: OtpToken) {
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
+        if (!viewModel.tryAcquireTokenAction(clickedToken.id)) return
+        val job = lifecycleScope.launch {
+            try {
+                val token = otpTokenDatabase.otpTokenDao().get(clickedToken.id).first() ?: return@launch
+                if (token.encryptionType == EncryptionType.ENCRYPTED && !tokenCryptoManager.isUnlocked()) {
+                    viewModel.onSessionStart()
+                    return@launch
                 }
-                return@launch
-            }
 
-            generateAndRevealTokenCode(token, copyMode)
+                val copyMode = settings.copyToClipboardMode
+                val alreadyRevealedCode = viewModel.getActiveTokenCode(token.id)
+                    ?.currentCode
+                    ?.takeIf { it.isNotEmpty() }
+                if (alreadyRevealedCode != null &&
+                    (copyMode == CopyToClipboardMode.TAP_REVEALED || token.tokenType == OtpTokenType.HOTP)
+                ) {
+                    if (copyMode != CopyToClipboardMode.OFF) {
+                        clipboardUtil.copySensitiveText(null, alreadyRevealedCode)
+                        if (ClipboardUtil.shouldShowAppCopyFeedback()) {
+                            showSnackbar(R.string.code_copied)
+                        }
+                    }
+                    return@launch
+                }
+
+                generateAndRevealTokenCode(token, copyMode)
+            } finally {
+                viewModel.releaseTokenAction(clickedToken.id)
+            }
+        }
+        job.invokeOnCompletion {
+            viewModel.releaseTokenAction(clickedToken.id)
         }
     }
 
-    private fun handleAdvanceHotpCounter(clickedToken: OtpToken) {
-        lifecycleScope.launch {
-            val token = otpTokenDatabase.otpTokenDao().get(clickedToken.id).first() ?: return@launch
-            if (token.encryptionType == EncryptionType.ENCRYPTED && !tokenCryptoManager.isUnlocked()) {
-                viewModel.onSessionStart()
-                return@launch
+    @VisibleForTesting
+    internal fun handleAdvanceHotpCounter(clickedToken: OtpToken) {
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
+        if (viewModel.isHotpInCooldown(clickedToken.id, TokenCardConfig.effectiveHotpCooldownMs())) {
+            return
+        }
+        if (!viewModel.tryAcquireTokenAction(clickedToken.id)) return
+        val job = lifecycleScope.launch {
+            try {
+                val token = otpTokenDatabase.otpTokenDao().get(clickedToken.id).first() ?: return@launch
+                if (token.encryptionType == EncryptionType.ENCRYPTED && !tokenCryptoManager.isUnlocked()) {
+                    viewModel.onSessionStart()
+                    return@launch
+                }
+                if (viewModel.isHotpInCooldown(token.id, TokenCardConfig.effectiveHotpCooldownMs())) {
+                    return@launch
+                }
+                generateAndRevealTokenCode(token, settings.copyToClipboardMode)
+            } finally {
+                viewModel.releaseTokenAction(clickedToken.id)
             }
-            generateAndRevealTokenCode(token, settings.copyToClipboardMode)
+        }
+        job.invokeOnCompletion {
+            viewModel.releaseTokenAction(clickedToken.id)
         }
     }
 

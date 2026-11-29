@@ -169,4 +169,6 @@
     <string name="import_aegis_failed_text">Не вдалося імпортувати Aegis JSON. Файл недійсний або пошкоджений.</string>
     <string name="import_json_encrypted_message">Введіть ключ шифрування, використаний під час експорту цієї резервної копії, і виберіть спосіб імпорту токенів.</string>
     <string name="import_json_unencrypted_message">Виберіть спосіб імпорту токенів із цієї резервної копії JSON FreeOTP+.</string>
+    <string name="decrease_counter">Зменшити лічильник</string>
+    <string name="increase_counter">Збільшити лічильник</string>
 </resources>

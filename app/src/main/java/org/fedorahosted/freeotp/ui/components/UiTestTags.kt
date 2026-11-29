@@ -69,6 +69,8 @@ object UiTestTags {
     const val DETAIL_ALGORITHM = "detail_algorithm"
     const val DETAIL_DIGITS = "detail_digits"
     const val DETAIL_INTERVAL_OR_COUNTER = "detail_interval_or_counter"
+    const val HOTP_COUNTER_DECREMENT_BUTTON = "hotp_counter_decrement_button"
+    const val HOTP_COUNTER_INCREMENT_BUTTON = "hotp_counter_increment_button"
     const val DETAIL_SECRET = "detail_secret"
     const val COPY_SECRET_BUTTON = "copy_secret_button"
 

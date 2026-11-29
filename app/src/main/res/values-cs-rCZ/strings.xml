@@ -169,4 +169,6 @@
     <string name="import_aegis_failed_text">Import Aegis JSON se nezdařil. Soubor je neplatný nebo poškozený.</string>
     <string name="import_json_encrypted_message">Zadejte šifrovací klíč použitý při exportu této zálohy a zvolte způsob importu tokenů.</string>
     <string name="import_json_unencrypted_message">Zvolte způsob importu tokenů z této zálohy FreeOTP+ JSON.</string>
+    <string name="decrease_counter">Snížit počítadlo</string>
+    <string name="increase_counter">Zvýšit počítadlo</string>
 </resources>

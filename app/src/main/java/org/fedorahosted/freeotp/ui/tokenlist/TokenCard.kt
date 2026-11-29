@@ -79,6 +79,8 @@ object TokenCardConfig {
     @VisibleForTesting
     @Volatile
     var hotpCooldownMsOverride: Long? = null
+
+    fun effectiveHotpCooldownMs(): Long = hotpCooldownMsOverride ?: DEFAULT_HOTP_COOLDOWN_MS
 }
 
 @Composable
@@ -96,7 +98,7 @@ fun TokenCard(
     modifier: Modifier = Modifier,
     tokenTimerStyle: TokenTimerStyle = TokenTimerStyle.CIRCLE,
     tokenCodeGrouping: TokenCodeGrouping = TokenCodeGrouping.TWO_GROUPS,
-    allowImmediateTapWhenRevealed: Boolean = false,
+    allowCopyWhenRevealed: Boolean = true,
     onAdvanceHotp: (OtpToken) -> Unit = onCardClick,
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -107,7 +109,7 @@ fun TokenCard(
     var rawDisplayedCode by remember(token.id) { mutableStateOf<String?>(null) }
     var currentProgress by remember(token.id) { mutableIntStateOf(0) }
     var totalProgress by remember(token.id) { mutableIntStateOf(0) }
-    var isTapEnabled by remember(token.id) { mutableStateOf(true) }
+    var isHotpAdvanceEnabled by remember(token.id) { mutableStateOf(true) }
     var menuExpanded by remember { mutableStateOf(false) }
 
     LaunchedEffect(token.id, activeEntry?.generation, activeEntry?.code, lifecycleOwner) {
@@ -116,15 +118,15 @@ fun TokenCard(
             rawDisplayedCode = null
             currentProgress = 0
             totalProgress = 0
-            isTapEnabled = true
+            isHotpAdvanceEnabled = true
             return@LaunchedEffect
         }
 
         val revealedAtElapsedMs = activeEntry.revealedAtElapsedRealtimeMs
-        val hotpCooldownMs = TokenCardConfig.hotpCooldownMsOverride ?: DEFAULT_HOTP_COOLDOWN_MS
+        val hotpCooldownMs = TokenCardConfig.effectiveHotpCooldownMs()
         val pollIntervalMs = minOf(200L, (hotpCooldownMs / 3L).coerceAtLeast(50L))
         if (token.tokenType == OtpTokenType.HOTP) {
-            isTapEnabled = (android.os.SystemClock.elapsedRealtime() - revealedAtElapsedMs) > hotpCooldownMs
+            isHotpAdvanceEnabled = (android.os.SystemClock.elapsedRealtime() - revealedAtElapsedMs) > hotpCooldownMs
         }
 
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -134,15 +136,15 @@ fun TokenCard(
                     rawDisplayedCode = null
                     currentProgress = 0
                     totalProgress = 0
-                    isTapEnabled = true
+                    isHotpAdvanceEnabled = true
                     onCodeExpired(token.id)
                     break
                 }
                 rawDisplayedCode = raw
                 currentProgress = codes.currentProgress
                 totalProgress = codes.totalProgress
-                if (!isTapEnabled && android.os.SystemClock.elapsedRealtime() - revealedAtElapsedMs > hotpCooldownMs) {
-                    isTapEnabled = true
+                if (!isHotpAdvanceEnabled && android.os.SystemClock.elapsedRealtime() - revealedAtElapsedMs > hotpCooldownMs) {
+                    isHotpAdvanceEnabled = true
                 }
                 delay(pollIntervalMs)
             }
@@ -153,7 +155,11 @@ fun TokenCard(
         rawDisplayedCode?.let { TokenDisplayUtil.formatCodeForDisplay(it, tokenCodeGrouping) }
     }
     val isActive = displayedCode != null
-    val canTapCard = (isTapEnabled || (isActive && allowImmediateTapWhenRevealed)) && !isDragging
+    val canTapCard = !isDragging && (
+        token.tokenType != OtpTokenType.HOTP ||
+            !isActive ||
+            allowCopyWhenRevealed
+        )
     val avatarAlpha by animateFloatAsState(
         targetValue = if (isActive && tokenTimerStyle == TokenTimerStyle.CIRCLE) 0.14f else 1f,
         label = "tokenAvatarAlpha",
@@ -287,9 +293,9 @@ fun TokenCard(
                     TokenDisplayUtil.formatHotpCounter(token.counter)
                 }
                 val counterDesc = "${stringResource(R.string.counter)}: $displayCounter"
-                val canAdvanceHotp = isTapEnabled && !isDragging
+                val canAdvanceHotp = isHotpAdvanceEnabled && !isDragging
                 val counterBadgeAlpha by animateFloatAsState(
-                    targetValue = if (isTapEnabled) 1f else 0.45f,
+                    targetValue = if (isHotpAdvanceEnabled) 1f else 0.45f,
                     label = "hotpCounterBadgeAlpha",
                 )
                 val counterShape = RoundedCornerShape(10.dp)

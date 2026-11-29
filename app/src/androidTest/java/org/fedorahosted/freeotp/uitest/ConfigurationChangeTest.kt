@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
@@ -321,17 +322,19 @@ class ConfigurationChangeTest {
 
             composeRule.awaitTokenCardCount(1)
             val cardTag = UiTestTags.tokenCardTag(hotpId)
+            val counterContainerTag = UiTestTags.tokenCounterContainerTag(hotpId)
 
-            // Tap HOTP card -> enters 200ms cooldown, wait for cooldown to finish, then recreate
+            // Tap HOTP card -> # Counter enters 200ms cooldown; wait for cooldown to finish, then recreate
             composeRule.onNodeWithTag(cardTag).performClick()
             composeRule.waitUntil(3_000L) {
                 runCatching {
-                    composeRule.onNodeWithTag(cardTag).assertIsNotEnabled()
-                    false
-                }.getOrDefault(true)
+                    composeRule.onNodeWithTag(counterContainerTag).assertIsEnabled()
+                    true
+                }.getOrDefault(false)
             }
 
-            // Recreating after cooldown elapsed must NOT re-disable the card into a fresh cooldown
+            // Recreating after cooldown elapsed must NOT re-disable # Counter into a fresh cooldown,
+            // while tapping the already-revealed card body copies without incrementing the counter.
             scenario.recreate()
             composeRule.awaitTagDisplayed(cardTag)
             val afterRotateCounterBeforeClick = runBlocking {
@@ -342,6 +345,17 @@ class ConfigurationChangeTest {
                 current
             }
             composeRule.onNodeWithTag(cardTag).performClick()
+            composeRule.waitForIdle()
+            val counterAfterRevealedCardTap = runBlocking {
+                var current = 0L
+                scenario.onActivity { act ->
+                    current = runBlocking { act.otpTokenDatabase.otpTokenDao().get(hotpId).first()!!.counter }
+                }
+                current
+            }
+            assertThat(counterAfterRevealedCardTap).isEqualTo(afterRotateCounterBeforeClick)
+
+            composeRule.onNodeWithTag(counterContainerTag).assertIsEnabled().performClick()
             composeRule.waitUntil(3_000L) {
                 var next = 0L
                 scenario.onActivity { act ->
@@ -350,10 +364,14 @@ class ConfigurationChangeTest {
                 next == afterRotateCounterBeforeClick + 1L
             }
 
-            // Navigate to EditTokenScreen, reveal secret, recreate -> secret stays revealed without Bundle leak
+            // Navigate to EditTokenScreen, edit HOTP counter draft + reveal secret, recreate -> both survive without secret Bundle leak
             scenario.onActivity { activity ->
                 activity.navigateToEditToken(hotpId)
             }
+            composeRule.awaitTagDisplayed(UiTestTags.DETAIL_INTERVAL_OR_COUNTER)
+            composeRule.onNodeWithTag(UiTestTags.DETAIL_INTERVAL_OR_COUNTER)
+                .performScrollTo()
+                .performTextReplacement("42")
             composeRule.awaitTagDisplayed(UiTestTags.DETAIL_SECRET)
             composeRule.onNodeWithTag(UiTestTags.DETAIL_SECRET)
                 .performScrollTo()
@@ -362,6 +380,10 @@ class ConfigurationChangeTest {
                 .assertTextEquals(TestData.OTP_HOTP_TOKEN_1.secret)
 
             scenario.recreate()
+            composeRule.awaitTagDisplayed(UiTestTags.DETAIL_INTERVAL_OR_COUNTER)
+            composeRule.onNodeWithTag(UiTestTags.DETAIL_INTERVAL_OR_COUNTER)
+                .performScrollTo()
+                .assertTextEquals("42")
             composeRule.awaitTagDisplayed(UiTestTags.DETAIL_SECRET)
             composeRule.onNodeWithTag(UiTestTags.DETAIL_SECRET)
                 .performScrollTo()

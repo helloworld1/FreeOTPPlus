@@ -169,4 +169,6 @@
     <string name="import_aegis_failed_text">导入 Aegis JSON 失败。文件无效或已损坏。</string>
     <string name="import_json_encrypted_message">请输入导出此备份时使用的加密密钥并选择如何导入令牌。</string>
     <string name="import_json_unencrypted_message">请选择如何从此 FreeOTP+ JSON 备份导入令牌。</string>
+    <string name="decrease_counter">减少计数器</string>
+    <string name="increase_counter">增加计数器</string>
 </resources>

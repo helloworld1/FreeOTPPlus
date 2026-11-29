@@ -21,14 +21,16 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.fedorahosted.freeotp.data.OtpToken
 import org.fedorahosted.freeotp.data.OtpTokenDatabase
+import org.fedorahosted.freeotp.data.OtpTokenType
 import org.fedorahosted.freeotp.data.util.CategoryUtil
 import org.fedorahosted.freeotp.data.util.TokenImageBackupUtil
+import org.fedorahosted.freeotp.ui.tokenlist.TokenDisplayUtil
 import org.fedorahosted.freeotp.util.ImageUtil
 import java.util.Locale
 import javax.inject.Inject
 
 sealed interface EditTokenEvent {
-    data object Saved : EditTokenEvent
+    data class Saved(val tokenId: Long, val counterChanged: Boolean) : EditTokenEvent
     data object ImagePickFailed : EditTokenEvent
 }
 
@@ -40,11 +42,13 @@ data class EditTokenUiState(
     val initialLabel: String = "",
     val initialCategories: List<String> = emptyList(),
     val initialImagePath: String? = null,
+    val initialCounter: String = "0",
     val issuer: String = "",
     val label: String = "",
     val displayedImagePath: String? = null,
     val knownCategories: List<String> = emptyList(),
     val selectedCategories: List<String> = emptyList(),
+    val counter: String = "0",
     val isSaving: Boolean = false,
     // Security invariant: kept strictly in ViewModel memory (never written to SavedStateHandle / Bundle)
     val revealedSecret: String? = null,
@@ -52,17 +56,34 @@ data class EditTokenUiState(
     val isLoaded: Boolean
         get() = storedToken != null
 
+    val isHotp: Boolean
+        get() = storedToken?.tokenType == OtpTokenType.HOTP
+
+    val parsedCounter: Long?
+        get() = counter.toLongOrNull()?.takeIf { it >= 0L }
+
+    val isCounterError: Boolean
+        get() = isHotp && parsedCounter == null
+
+    val canDecrementCounter: Boolean
+        get() = isHotp && !isSaving && (parsedCounter?.let { it > 0L } == true)
+
+    val canIncrementCounter: Boolean
+        get() = isHotp && !isSaving && (parsedCounter?.let { it < Long.MAX_VALUE } == true)
+
     val hasChanges: Boolean
         get() {
             if (!isLoaded) return false
+            val counterChanged = isHotp && (counter != initialCounter || parsedCounter != storedToken?.counter)
             return label != initialLabel ||
                 issuer != initialIssuer ||
                 categoriesDiffer(selectedCategories, initialCategories) ||
-                displayedImagePath != initialImagePath
+                displayedImagePath != initialImagePath ||
+                counterChanged
         }
 
     val canSave: Boolean
-        get() = isLoaded && label.isNotEmpty() && hasChanges && !isSaving
+        get() = isLoaded && label.isNotEmpty() && (!isHotp || parsedCounter != null) && hasChanges && !isSaving
 
     val canRestore: Boolean
         get() = isLoaded && hasChanges && !isSaving
@@ -112,6 +133,7 @@ class EditTokenViewModel @Inject constructor(
                 appContext.filesDir,
             )
 
+            val initialFormattedCounter = TokenDisplayUtil.formatHotpCounter(token.counter)
             val hasSavedDraft = savedStateHandle.get<Long>(KEY_DRAFT_TOKEN_ID) == tokenId
             val restoredIssuer = if (hasSavedDraft) {
                 savedStateHandle[KEY_DRAFT_ISSUER] ?: (token.issuer ?: "")
@@ -122,6 +144,11 @@ class EditTokenViewModel @Inject constructor(
                 savedStateHandle[KEY_DRAFT_LABEL] ?: token.label
             } else {
                 token.label
+            }
+            val restoredCounter = if (hasSavedDraft) {
+                savedStateHandle[KEY_DRAFT_COUNTER] ?: initialFormattedCounter
+            } else {
+                initialFormattedCounter
             }
             val restoredRawCategories = if (hasSavedDraft) {
                 savedStateHandle.get<ArrayList<String>>(KEY_DRAFT_CATEGORIES) ?: normalizedInitialCategories
@@ -155,11 +182,13 @@ class EditTokenViewModel @Inject constructor(
                     initialLabel = token.label,
                     initialCategories = canonicalInitial,
                     initialImagePath = safeImagePath,
+                    initialCounter = initialFormattedCounter,
                     issuer = restoredIssuer,
                     label = restoredLabel,
                     displayedImagePath = restoredImagePath,
                     knownCategories = mergedKnown,
                     selectedCategories = canonicalSelected,
+                    counter = restoredCounter,
                     isSaving = false,
                     revealedSecret = if (previous.loadedTokenId == tokenId) previous.revealedSecret else null,
                 )
@@ -175,6 +204,7 @@ class EditTokenViewModel @Inject constructor(
         savedStateHandle[KEY_DRAFT_CATEGORIES] = ArrayList(state.selectedCategories)
         savedStateHandle[KEY_DRAFT_HAS_IMAGE_OVERRIDE] = true
         savedStateHandle[KEY_DRAFT_IMAGE_PATH] = state.displayedImagePath
+        savedStateHandle[KEY_DRAFT_COUNTER] = state.counter
     }
 
     private fun clearSavedDraftState() {
@@ -184,6 +214,7 @@ class EditTokenViewModel @Inject constructor(
         savedStateHandle.remove<ArrayList<String>>(KEY_DRAFT_CATEGORIES)
         savedStateHandle.remove<Boolean>(KEY_DRAFT_HAS_IMAGE_OVERRIDE)
         savedStateHandle.remove<String>(KEY_DRAFT_IMAGE_PATH)
+        savedStateHandle.remove<String>(KEY_DRAFT_COUNTER)
     }
 
     fun setRevealedSecret(secret: String?) {
@@ -201,6 +232,36 @@ class EditTokenViewModel @Inject constructor(
     fun updateLabel(value: String) {
         _uiState.update {
             val next = it.copy(label = value)
+            persistDraftState(next)
+            next
+        }
+    }
+
+    fun updateCounter(rawValue: String) {
+        val sanitized = rawValue.filter { it.isDigit() }.take(MAX_COUNTER_INPUT_LENGTH)
+        _uiState.update { state ->
+            if (!state.isHotp) return@update state
+            val next = state.copy(counter = sanitized)
+            persistDraftState(next)
+            next
+        }
+    }
+
+    fun decrementCounter() {
+        _uiState.update { state ->
+            val current = state.parsedCounter ?: return@update state
+            if (!state.isHotp || current <= 0L) return@update state
+            val next = state.copy(counter = TokenDisplayUtil.formatHotpCounter(current - 1L))
+            persistDraftState(next)
+            next
+        }
+    }
+
+    fun incrementCounter() {
+        _uiState.update { state ->
+            val current = state.parsedCounter ?: return@update state
+            if (!state.isHotp || current >= Long.MAX_VALUE) return@update state
+            val next = state.copy(counter = TokenDisplayUtil.formatHotpCounter(current + 1L))
             persistDraftState(next)
             next
         }
@@ -257,6 +318,7 @@ class EditTokenViewModel @Inject constructor(
                 label = state.initialLabel,
                 displayedImagePath = state.initialImagePath,
                 selectedCategories = state.initialCategories,
+                counter = state.initialCounter,
             )
         }
     }
@@ -304,17 +366,34 @@ class EditTokenViewModel @Inject constructor(
         val current = _uiState.value
         val tokenId = current.loadedTokenId ?: return
         if (!current.canSave) return
+        val editedCounter = if (current.isHotp) current.parsedCounter else null
+        val userChangedCounter = current.isHotp && (
+            current.counter != current.initialCounter ||
+                editedCounter != current.storedToken?.counter
+            )
 
         _uiState.update { it.copy(isSaving = true) }
         viewModelScope.launch {
+            var didChangeCounter = false
             withContext(Dispatchers.IO + NonCancellable) {
                 val latest = otpTokenDatabase.otpTokenDao().get(tokenId).first()
                 if (latest != null) {
+                    val nextCounter = if (
+                        latest.tokenType == OtpTokenType.HOTP &&
+                        userChangedCounter &&
+                        editedCounter != null
+                    ) {
+                        didChangeCounter = (editedCounter != latest.counter)
+                        editedCounter
+                    } else {
+                        latest.counter
+                    }
                     val updated = latest.copy(
                         issuer = current.issuer.takeIf { it.isNotBlank() },
                         label = current.label,
                         categories = current.selectedCategories,
                         imagePath = current.displayedImagePath,
+                        counter = nextCounter,
                     )
                     otpTokenDatabase.otpTokenDao().update(updated)
                 }
@@ -323,7 +402,7 @@ class EditTokenViewModel @Inject constructor(
             if (onSaved != null) {
                 onSaved()
             } else {
-                _events.trySend(EditTokenEvent.Saved)
+                _events.trySend(EditTokenEvent.Saved(tokenId = tokenId, counterChanged = didChangeCounter))
             }
         }
     }
@@ -334,11 +413,13 @@ class EditTokenViewModel @Inject constructor(
     }
 
     companion object {
+        private const val MAX_COUNTER_INPUT_LENGTH = 24
         private const val KEY_DRAFT_TOKEN_ID = "edit_draft_token_id"
         private const val KEY_DRAFT_ISSUER = "edit_draft_issuer"
         private const val KEY_DRAFT_LABEL = "edit_draft_label"
         private const val KEY_DRAFT_CATEGORIES = "edit_draft_categories"
         private const val KEY_DRAFT_HAS_IMAGE_OVERRIDE = "edit_draft_has_image_override"
         private const val KEY_DRAFT_IMAGE_PATH = "edit_draft_image_path"
+        private const val KEY_DRAFT_COUNTER = "edit_draft_counter"
     }
 }

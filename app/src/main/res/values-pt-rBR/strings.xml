@@ -169,4 +169,6 @@
     <string name="import_aegis_failed_text">Falha ao importar JSON do Aegis. O arquivo é inválido ou está corrompido.</string>
     <string name="import_json_encrypted_message">Digite a chave de criptografia usada ao exportar este backup e escolha como importar os tokens.</string>
     <string name="import_json_unencrypted_message">Escolha como importar os tokens deste backup JSON do FreeOTP+.</string>
+    <string name="decrease_counter">Diminuir contador</string>
+    <string name="increase_counter">Aumentar contador</string>
 </resources>

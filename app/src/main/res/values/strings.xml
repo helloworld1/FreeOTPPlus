@@ -176,4 +176,6 @@
     <string name="choose_builtin_icon">Choose built-in icon</string>
     <string name="choose_image_from_device">Choose image from device</string>
     <string name="search_icons">Search icons</string>
+    <string name="decrease_counter">Decrease counter</string>
+    <string name="increase_counter">Increase counter</string>
 </resources>

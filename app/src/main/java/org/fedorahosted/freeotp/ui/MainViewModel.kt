@@ -207,6 +207,9 @@ class MainViewModel @Inject constructor(
     @Volatile
     private var lastExplicitlyRequestedTokenId: Long = 0L
 
+    private val tokenActionLock = Any()
+    private val inFlightTokenActionIds = HashSet<Long>()
+
     private val pendingExportLock = Any()
     private var pendingExportSetupMaterial: TokenCryptoManager.SetupMaterial? = null
 
@@ -310,6 +313,7 @@ class MainViewModel @Inject constructor(
             appSessionManager.authState.collect { state ->
                 if (state == AuthState.UNAUTHENTICATED) {
                     _activeTokenCodes.value = emptyMap()
+                    clearInFlightTokenActions()
                     _shareQrTokenId.value = null
                     _deleteTokenId.value = null
                     clearTransientDialogOnLock()
@@ -1462,6 +1466,33 @@ class MainViewModel @Inject constructor(
         _activeTokenCodes.value = emptyMap()
     }
 
+    fun tryAcquireTokenAction(tokenId: Long): Boolean {
+        synchronized(tokenActionLock) {
+            return inFlightTokenActionIds.add(tokenId)
+        }
+    }
+
+    fun releaseTokenAction(tokenId: Long) {
+        synchronized(tokenActionLock) {
+            inFlightTokenActionIds.remove(tokenId)
+        }
+    }
+
+    private fun clearInFlightTokenActions() {
+        synchronized(tokenActionLock) {
+            inFlightTokenActionIds.clear()
+        }
+    }
+
+    fun isHotpInCooldown(tokenId: Long, cooldownMs: Long): Boolean {
+        val entry = _activeTokenCodes.value[tokenId] ?: return false
+        if (entry.code.currentCode == null) {
+            removeActiveTokenCode(tokenId)
+            return false
+        }
+        return (SystemClock.elapsedRealtime() - entry.revealedAtElapsedRealtimeMs) <= cooldownMs
+    }
+
     fun setAuthState(auth: AuthState) {
         appSessionManager.setAuthState(auth)
         if (auth == AuthState.AUTHENTICATED && !tokenMigrationUtil.isMigrated()) {
@@ -1531,6 +1562,7 @@ class MainViewModel @Inject constructor(
 
     fun lockSession(clearQueuedExternalInputs: Boolean = false) {
         _activeTokenCodes.value = emptyMap()
+        clearInFlightTokenActions()
         _shareQrTokenId.value = null
         _deleteTokenId.value = null
         clearTransientDialogOnLock()
@@ -1598,6 +1630,7 @@ class MainViewModel @Inject constructor(
     }
 
     override fun onCleared() {
+        clearInFlightTokenActions()
         scrubPassphraseDrafts()
         clearPendingExportSetupMaterial()
         clearPendingVaultSetupMaterial()

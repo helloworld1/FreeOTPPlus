@@ -251,6 +251,7 @@ fun FreeOtpApp(
                                 onNavigateBack = { navController.popBackStack() },
                                 onRequestRevealSecret = onRequestRevealSecret,
                                 onCopySensitiveSecret = onCopySensitiveSecret,
+                                onCounterEdited = viewModel::removeActiveTokenCode,
                             )
                         }
 

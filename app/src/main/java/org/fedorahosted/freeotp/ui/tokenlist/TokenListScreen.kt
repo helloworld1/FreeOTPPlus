@@ -591,7 +591,7 @@ fun TokenListScreen(
                         isDragging = isDragging,
                         tokenTimerStyle = tokenTimerStyle,
                         tokenCodeGrouping = tokenCodeGrouping,
-                        allowImmediateTapWhenRevealed = copyToClipboardMode == CopyToClipboardMode.TAP_REVEALED,
+                        allowCopyWhenRevealed = copyToClipboardMode != CopyToClipboardMode.OFF,
                         onCardClick = onTokenCardClick,
                         onAdvanceHotp = onAdvanceHotp,
                         onCodeExpired = onTokenCodeExpired,
