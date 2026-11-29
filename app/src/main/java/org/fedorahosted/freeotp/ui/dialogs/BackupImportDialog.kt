@@ -37,6 +37,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.fedorahosted.freeotp.R
 import org.fedorahosted.freeotp.data.TokenImportMode
+import org.fedorahosted.freeotp.ui.components.PassphraseDraftSlot
 import org.fedorahosted.freeotp.ui.components.SecureDialogWindowEffect
 import org.fedorahosted.freeotp.ui.components.SecurePassphraseField
 import org.fedorahosted.freeotp.ui.components.UiTestTags
@@ -58,35 +59,53 @@ fun BackupImportDialog(
     @StringRes unencryptedMessageRes: Int,
     @StringRes passwordHintRes: Int = R.string.freeotp_backup_password_hint,
     @StringRes incorrectPasswordRes: Int = R.string.incorrect_freeotp_backup_password,
+    keyDraftSlot: PassphraseDraftSlot? = null,
+    selectedModeState: TokenImportMode? = null,
+    onSelectMode: ((TokenImportMode) -> Unit)? = null,
+    externalErrorMessage: String? = null,
+    externalIsSubmitting: Boolean = false,
+    onClearError: () -> Unit = {},
+    onSubmitInViewModel: ((passphrase: CharArray?, mode: TokenImportMode, onAcceptedAndDone: () -> Unit) -> Boolean)? = null,
     onDismiss: () -> Unit,
-    onSubmit: suspend (passphrase: CharArray?, mode: TokenImportMode) -> String?,
+    onSubmit: suspend (passphrase: CharArray?, mode: TokenImportMode) -> String? = { _, _ -> null },
 ) {
     val coroutineScope = rememberCoroutineScope()
-    val keyController = rememberSecurePassphraseController()
+    val keyController = rememberSecurePassphraseController(keyDraftSlot)
     val incorrectPasswordMessage = stringResource(incorrectPasswordRes)
-    var selectedMode by rememberSaveable { mutableStateOf(TokenImportMode.APPEND) }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
-    var isSubmitting by remember { mutableStateOf(false) }
+    var localSelectedMode by rememberSaveable { mutableStateOf(TokenImportMode.APPEND) }
+    var localErrorMessage by remember { mutableStateOf<String?>(null) }
+    var localIsSubmitting by remember { mutableStateOf(false) }
+
+    val activeSelectedMode = selectedModeState ?: localSelectedMode
+    val activeErrorMessage = externalErrorMessage ?: localErrorMessage
+    val activeIsSubmitting = externalIsSubmitting || localIsSubmitting
 
     val triggerSubmit = {
-        if (!isSubmitting) {
+        if (!activeIsSubmitting) {
             val chars = if (requiresPassword) keyController.extractCharArray() else CharArray(0)
             var handedOff = false
             try {
-                if (requiresPassword && chars.isEmpty()) {
-                    errorMessage = incorrectPasswordMessage
+                if (onSubmitInViewModel != null) {
+                    handedOff = onSubmitInViewModel(
+                        if (requiresPassword) chars else null,
+                        activeSelectedMode,
+                    ) {
+                        keyController.scrubAndCancelAutofill()
+                    }
+                } else if (requiresPassword && chars.isEmpty()) {
+                    localErrorMessage = incorrectPasswordMessage
                 } else {
-                    isSubmitting = true
+                    localIsSubmitting = true
                     handedOff = true
                     coroutineScope.launch(Dispatchers.Main.immediate) {
                         try {
                             val inlineError = onSubmit(
                                 if (requiresPassword) chars else null,
-                                selectedMode,
+                                activeSelectedMode,
                             )
                             if (inlineError != null) {
-                                isSubmitting = false
-                                errorMessage = inlineError
+                                localIsSubmitting = false
+                                localErrorMessage = inlineError
                             } else {
                                 keyController.scrubAndCancelAutofill()
                             }
@@ -106,10 +125,15 @@ fun BackupImportDialog(
     }
 
     AlertDialog(
-        onDismissRequest = { if (!isSubmitting) onDismiss() },
+        onDismissRequest = {
+            if (!activeIsSubmitting) {
+                keyController.scrubAndCancelAutofill()
+                onDismiss()
+            }
+        },
         properties = rememberSecureDialogProperties(
-            dismissOnBackPress = !isSubmitting,
-            dismissOnClickOutside = !isSubmitting,
+            dismissOnBackPress = !activeIsSubmitting,
+            dismissOnClickOutside = !activeIsSubmitting,
         ),
         title = {
             SecureDialogWindowEffect()
@@ -133,11 +157,14 @@ fun BackupImportDialog(
                     SecurePassphraseField(
                         controller = keyController,
                         hint = stringResource(passwordHintRes),
-                        errorMessage = errorMessage,
+                        errorMessage = activeErrorMessage,
                         imeAction = EditorInfo.IME_ACTION_DONE,
-                        enabled = !isSubmitting,
+                        enabled = !activeIsSubmitting,
                         testTag = UiTestTags.SECURE_KEY_INPUT,
-                        onTextChanged = { errorMessage = null },
+                        onTextChanged = {
+                            localErrorMessage = null
+                            onClearError()
+                        },
                         onImeAction = triggerSubmit,
                     )
                     Spacer(modifier = Modifier.height(12.dp))
@@ -148,19 +175,22 @@ fun BackupImportDialog(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
                         .selectable(
-                            selected = selectedMode == TokenImportMode.APPEND,
-                            enabled = !isSubmitting,
+                            selected = activeSelectedMode == TokenImportMode.APPEND,
+                            enabled = !activeIsSubmitting,
                             role = Role.RadioButton,
-                            onClick = { selectedMode = TokenImportMode.APPEND },
+                            onClick = {
+                                localSelectedMode = TokenImportMode.APPEND
+                                onSelectMode?.invoke(TokenImportMode.APPEND)
+                            },
                         )
                         .padding(vertical = 8.dp, horizontal = 4.dp)
                         .testTag(UiTestTags.IMPORT_MODE_APPEND_RADIO),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     RadioButton(
-                        selected = selectedMode == TokenImportMode.APPEND,
+                        selected = activeSelectedMode == TokenImportMode.APPEND,
                         onClick = null,
-                        enabled = !isSubmitting,
+                        enabled = !activeIsSubmitting,
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
@@ -175,19 +205,22 @@ fun BackupImportDialog(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
                         .selectable(
-                            selected = selectedMode == TokenImportMode.REPLACE_ALL,
-                            enabled = !isSubmitting,
+                            selected = activeSelectedMode == TokenImportMode.REPLACE_ALL,
+                            enabled = !activeIsSubmitting,
                             role = Role.RadioButton,
-                            onClick = { selectedMode = TokenImportMode.REPLACE_ALL },
+                            onClick = {
+                                localSelectedMode = TokenImportMode.REPLACE_ALL
+                                onSelectMode?.invoke(TokenImportMode.REPLACE_ALL)
+                            },
                         )
                         .padding(vertical = 8.dp, horizontal = 4.dp)
                         .testTag(UiTestTags.IMPORT_MODE_REPLACE_ALL_RADIO),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     RadioButton(
-                        selected = selectedMode == TokenImportMode.REPLACE_ALL,
+                        selected = activeSelectedMode == TokenImportMode.REPLACE_ALL,
                         onClick = null,
-                        enabled = !isSubmitting,
+                        enabled = !activeIsSubmitting,
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
@@ -197,7 +230,7 @@ fun BackupImportDialog(
                     )
                 }
 
-                if (selectedMode == TokenImportMode.REPLACE_ALL) {
+                if (activeSelectedMode == TokenImportMode.REPLACE_ALL) {
                     Text(
                         text = stringResource(R.string.import_json_file_warning),
                         style = MaterialTheme.typography.bodySmall,
@@ -212,7 +245,7 @@ fun BackupImportDialog(
         confirmButton = {
             TextButton(
                 onClick = triggerSubmit,
-                enabled = !isSubmitting,
+                enabled = !activeIsSubmitting,
                 modifier = Modifier.testTag(UiTestTags.DIALOG_POSITIVE_BUTTON),
             ) {
                 Text(text = stringResource(R.string.import_text))
@@ -220,8 +253,11 @@ fun BackupImportDialog(
         },
         dismissButton = {
             TextButton(
-                onClick = onDismiss,
-                enabled = !isSubmitting,
+                onClick = {
+                    keyController.scrubAndCancelAutofill()
+                    onDismiss()
+                },
+                enabled = !activeIsSubmitting,
                 modifier = Modifier.testTag(UiTestTags.DIALOG_NEGATIVE_BUTTON),
             ) {
                 Text(text = stringResource(R.string.cancel_text))

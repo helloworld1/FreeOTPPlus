@@ -43,6 +43,7 @@ class AppSessionManager @Inject constructor(
     private var hasAuthenticatedSession = false
     private var startedActivityCount = 0
     private var backgroundedAtElapsedRealtime: Long? = null
+    private var changingConfigurationsInFlight = false
 
     private val _authState = MutableStateFlow(computeCurrentAuthState())
     val authState: StateFlow<AuthState> = _authState.asStateFlow()
@@ -86,7 +87,12 @@ class AppSessionManager @Inject constructor(
         }
 
         val bgAt = backgroundedAtElapsedRealtime
-        val timedOut = bgAt != null && (elapsedRealtimeProvider() - bgAt) > timeoutDelayMs
+        val effectiveTimeoutMs = if (changingConfigurationsInFlight) {
+            maxOf(timeoutDelayMs, CONFIG_CHANGE_GRACE_MS)
+        } else {
+            timeoutDelayMs
+        }
+        val timedOut = bgAt != null && (elapsedRealtimeProvider() - bgAt) > effectiveTimeoutMs
         if (timedOut) {
             lockSession()
             return false
@@ -137,6 +143,7 @@ class AppSessionManager @Inject constructor(
         cancelBackgroundLockTimer()
         hasAuthenticatedSession = false
         backgroundedAtElapsedRealtime = null
+        changingConfigurationsInFlight = false
         tokenCryptoManager.lock()
         clipboardUtil.clearSensitiveClipIfOwned()
         _authState.value = if (tokenCryptoManager.getAuthMode() == AuthMode.NONE) {
@@ -146,9 +153,9 @@ class AppSessionManager @Inject constructor(
         }
     }
 
-    private fun scheduleBackgroundLockTimer() {
+    private fun scheduleBackgroundLockTimer(delayMs: Long = timeoutDelayMs) {
         cancelBackgroundLockTimer()
-        mainHandler.postDelayed(backgroundLockRunnable, timeoutDelayMs)
+        mainHandler.postDelayed(backgroundLockRunnable, delayMs)
     }
 
     private fun cancelBackgroundLockTimer() {
@@ -164,6 +171,7 @@ class AppSessionManager @Inject constructor(
         startedActivityCount++
         cancelBackgroundLockTimer()
         refreshSessionState()
+        changingConfigurationsInFlight = false
         backgroundedAtElapsedRealtime = null
     }
 
@@ -180,10 +188,19 @@ class AppSessionManager @Inject constructor(
             return
         }
         startedActivityCount = (startedActivityCount - 1).coerceAtLeast(0)
-        if (startedActivityCount == 0 && !activity.isChangingConfigurations) {
-            if (tokenCryptoManager.getAuthMode() != AuthMode.NONE && _authState.value == AuthState.AUTHENTICATED) {
+        if (startedActivityCount == 0) {
+            val hasActiveSession = _authState.value == AuthState.AUTHENTICATED ||
+                hasAuthenticatedSession ||
+                tokenCryptoManager.isUnlocked()
+            if (tokenCryptoManager.getAuthMode() != AuthMode.NONE && hasActiveSession) {
+                changingConfigurationsInFlight = activity.isChangingConfigurations
                 backgroundedAtElapsedRealtime = elapsedRealtimeProvider()
-                scheduleBackgroundLockTimer()
+                val delayMs = if (activity.isChangingConfigurations) {
+                    maxOf(timeoutDelayMs, CONFIG_CHANGE_GRACE_MS)
+                } else {
+                    timeoutDelayMs
+                }
+                scheduleBackgroundLockTimer(delayMs)
             }
         }
     }
@@ -194,5 +211,6 @@ class AppSessionManager @Inject constructor(
 
     companion object {
         const val DEFAULT_TIMEOUT_DELAY_MS: Long = 120 * 1000L
+        internal const val CONFIG_CHANGE_GRACE_MS: Long = 2_000L
     }
 }

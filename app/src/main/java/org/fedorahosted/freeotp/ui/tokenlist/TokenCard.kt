@@ -120,11 +120,11 @@ fun TokenCard(
             return@LaunchedEffect
         }
 
-        val startTimeMs = System.currentTimeMillis()
+        val revealedAtElapsedMs = activeEntry.revealedAtElapsedRealtimeMs
         val hotpCooldownMs = TokenCardConfig.hotpCooldownMsOverride ?: DEFAULT_HOTP_COOLDOWN_MS
         val pollIntervalMs = minOf(200L, (hotpCooldownMs / 3L).coerceAtLeast(50L))
         if (token.tokenType == OtpTokenType.HOTP) {
-            isTapEnabled = false
+            isTapEnabled = (android.os.SystemClock.elapsedRealtime() - revealedAtElapsedMs) > hotpCooldownMs
         }
 
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -141,7 +141,7 @@ fun TokenCard(
                 rawDisplayedCode = raw
                 currentProgress = codes.currentProgress
                 totalProgress = codes.totalProgress
-                if (!isTapEnabled && System.currentTimeMillis() - startTimeMs > hotpCooldownMs) {
+                if (!isTapEnabled && android.os.SystemClock.elapsedRealtime() - revealedAtElapsedMs > hotpCooldownMs) {
                     isTapEnabled = true
                 }
                 delay(pollIntervalMs)

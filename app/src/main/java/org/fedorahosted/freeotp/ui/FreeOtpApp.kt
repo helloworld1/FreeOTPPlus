@@ -11,7 +11,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -21,8 +20,6 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import com.bumptech.glide.Glide
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import org.fedorahosted.freeotp.R
 import org.fedorahosted.freeotp.data.AuthMode
 import org.fedorahosted.freeotp.data.OtpToken
@@ -63,6 +60,7 @@ fun FreeOtpApp(
     deleteTokenId: Long?,
     onDismissShareQrDialog: () -> Unit,
     onDismissDeleteTokenDialog: () -> Unit,
+    onConfirmDeleteToken: (Long) -> Unit,
     onOpenShareQrDialog: (OtpToken) -> Unit,
     onOpenDeleteTokenDialog: (OtpToken) -> Unit,
     onTokenCardClick: (OtpToken) -> Unit,
@@ -240,6 +238,13 @@ fun FreeOtpApp(
                         ) { backStackEntry ->
                             val tokenId = backStackEntry.arguments?.getLong(FreeOtpDestination.ARG_TOKEN_ID) ?: 0L
                             val editViewModel: EditTokenViewModel = hiltViewModel()
+                            LaunchedEffect(tokenId, editViewModel) {
+                                viewModel.revealedSecretEvents.collect { event ->
+                                    if (event.tokenId == tokenId) {
+                                        editViewModel.setRevealedSecret(event.plaintextSecret)
+                                    }
+                                }
+                            }
                             EditTokenScreen(
                                 tokenId = tokenId,
                                 viewModel = editViewModel,
@@ -291,17 +296,12 @@ fun FreeOtpApp(
                             .collectAsStateWithLifecycle(initialValue = null)
                         val activeToken = token
                         if (activeToken != null) {
-                            val coroutineScope = rememberCoroutineScope()
                             DeleteTokenDialog(
                                 token = activeToken,
                                 imageRefreshVersion = imageRefreshVersion,
                                 onDismiss = onDismissDeleteTokenDialog,
                                 onConfirmDelete = {
-                                    coroutineScope.launch(Dispatchers.Main.immediate) {
-                                        viewModel.removeActiveTokenCode(activeToken.id)
-                                        otpTokenDatabase.otpTokenDao().deleteById(activeToken.id)
-                                        onDismissDeleteTokenDialog()
-                                    }
+                                    onConfirmDeleteToken(activeToken.id)
                                 },
                             )
                         }

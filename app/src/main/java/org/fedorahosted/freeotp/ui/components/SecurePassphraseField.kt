@@ -52,32 +52,98 @@ import org.fedorahosted.freeotp.R
 import org.fedorahosted.freeotp.util.AuthenticationUtil
 
 /**
+ * In-memory-only [CharArray] holder (typically owned by a `ViewModel`) that preserves an
+ * in-progress passphrase and its visibility toggle across configuration changes without ever
+ * allocating immutable JVM [String]s or serializing secrets into Android `Bundle` IPC.
+ */
+@Stable
+class PassphraseDraftSlot {
+    private val lock = Any()
+    private var chars: CharArray = CharArray(0)
+
+    @Volatile
+    var isPasswordVisible: Boolean = false
+
+    fun updateFrom(source: CharArray) {
+        synchronized(lock) {
+            chars.fill('\u0000')
+            chars = if (source.isEmpty()) CharArray(0) else source.copyOf()
+        }
+    }
+
+    fun copyChars(): CharArray {
+        synchronized(lock) {
+            return if (chars.isEmpty()) CharArray(0) else chars.copyOf()
+        }
+    }
+
+    fun isEmpty(): Boolean {
+        synchronized(lock) {
+            return chars.isEmpty()
+        }
+    }
+
+    fun scrub() {
+        synchronized(lock) {
+            chars.fill('\u0000')
+            chars = CharArray(0)
+            isPasswordVisible = false
+        }
+    }
+}
+
+/**
  * Controller for [SecurePassphraseField] that extracts passphrases directly into a [CharArray]
  * from Android's mutable [android.text.Editable] buffer without creating immutable JVM [String]s,
  * and overwrites the buffer with '\u0000' on clear/dispose.
  */
 @Stable
-class SecurePassphraseController {
+class SecurePassphraseController(
+    internal val draftSlot: PassphraseDraftSlot? = null,
+) {
     internal var layout: TextInputLayout? = null
     internal var editText: TextInputEditText? = null
+    internal var suppressDraftSync: Boolean = false
 
     fun extractCharArray(): CharArray {
-        val target = editText ?: return CharArray(0)
-        return AuthenticationUtil.extractCharArray(target)
+        val target = editText
+        if (target != null) {
+            return AuthenticationUtil.extractCharArray(target)
+        }
+        return draftSlot?.copyChars() ?: CharArray(0)
     }
 
+    /**
+     * Scrubs both any attached [PassphraseDraftSlot] and the underlying [TextInputEditText].
+     * Call when a dialog submits, cancels, or locks — as opposed to [scrubViewOnly] during
+     * configuration-change view disposal.
+     */
     fun scrubAndCancelAutofill() {
+        scrubViewOnly(preserveVisibilityInDraft = false)
+        draftSlot?.scrub()
+    }
+
+    internal fun scrubViewOnly(preserveVisibilityInDraft: Boolean = true) {
         val target = editText ?: return
         val parentLayout = layout
         val scrubAndMask = {
-            AuthenticationUtil.clearAndCancelAutofill(target.context, target)
-            if (target.transformationMethod !is PasswordTransformationMethod) {
-                target.transformationMethod = PasswordTransformationMethod.getInstance()
-                if (parentLayout?.endIconMode == TextInputLayout.END_ICON_PASSWORD_TOGGLE) {
-                    parentLayout.endIconMode = TextInputLayout.END_ICON_NONE
-                    parentLayout.endIconMode = TextInputLayout.END_ICON_PASSWORD_TOGGLE
-                    target.transformationMethod = PasswordTransformationMethod.getInstance()
+            val previousSuppress = suppressDraftSync
+            suppressDraftSync = true
+            try {
+                if (preserveVisibilityInDraft) {
+                    draftSlot?.isPasswordVisible = target.transformationMethod !is PasswordTransformationMethod
                 }
+                AuthenticationUtil.clearAndCancelAutofill(target.context, target)
+                if (target.transformationMethod !is PasswordTransformationMethod) {
+                    target.transformationMethod = PasswordTransformationMethod.getInstance()
+                    if (parentLayout?.endIconMode == TextInputLayout.END_ICON_PASSWORD_TOGGLE) {
+                        parentLayout.endIconMode = TextInputLayout.END_ICON_NONE
+                        parentLayout.endIconMode = TextInputLayout.END_ICON_PASSWORD_TOGGLE
+                        target.transformationMethod = PasswordTransformationMethod.getInstance()
+                    }
+                }
+            } finally {
+                suppressDraftSync = previousSuppress
             }
         }
         if (Looper.myLooper() == Looper.getMainLooper()) {
@@ -88,13 +154,25 @@ class SecurePassphraseController {
     }
 
     internal fun replaceTextForTesting(text: CharSequence) {
-        editText?.setText(text)
+        val target = editText
+        if (target != null) {
+            target.setText(text)
+        } else if (draftSlot != null) {
+            val temp = CharArray(text.length) { idx -> text[idx] }
+            try {
+                draftSlot.updateFrom(temp)
+            } finally {
+                temp.fill('\u0000')
+            }
+        }
     }
 }
 
 @Composable
-fun rememberSecurePassphraseController(): SecurePassphraseController {
-    return remember { SecurePassphraseController() }
+fun rememberSecurePassphraseController(
+    draftSlot: PassphraseDraftSlot? = null,
+): SecurePassphraseController {
+    return remember(draftSlot) { SecurePassphraseController(draftSlot) }
 }
 
 /**
@@ -134,7 +212,7 @@ fun SecurePassphraseField(
 
     DisposableEffect(controller) {
         onDispose {
-            controller.scrubAndCancelAutofill()
+            controller.scrubViewOnly()
             controller.editText = null
             controller.layout = null
         }
@@ -220,6 +298,7 @@ fun SecurePassphraseField(
                     textAlignment = View.TEXT_ALIGNMENT_VIEW_START
                     transformationMethod = PasswordTransformationMethod.getInstance()
                     imeOptions = imeAction or noPersonalizedLearningFlag
+                    isSaveEnabled = false
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                         ViewCompat.setImportantForAutofill(
                             this,
@@ -227,7 +306,17 @@ fun SecurePassphraseField(
                         )
                     }
                     doAfterTextChanged {
-                        onTextChanged()
+                        if (!controller.suppressDraftSync) {
+                            controller.draftSlot?.let { slot ->
+                                val snapshot = AuthenticationUtil.extractCharArray(this)
+                                try {
+                                    slot.updateFrom(snapshot)
+                                } finally {
+                                    snapshot.fill('\u0000')
+                                }
+                            }
+                            onTextChanged()
+                        }
                     }
                     setOnFocusChangeListener { _, hasFocus ->
                         isFocused = hasFocus
@@ -245,6 +334,23 @@ fun SecurePassphraseField(
                 layout.addView(input)
                 layout.endIconMode = TextInputLayout.END_ICON_PASSWORD_TOGGLE
                 input.transformationMethod = PasswordTransformationMethod.getInstance()
+                if (controller.draftSlot?.isPasswordVisible == true) {
+                    input.transformationMethod = null
+                    layout.findViewById<View>(MaterialR.id.text_input_end_icon)?.isActivated = true
+                }
+                controller.draftSlot?.let { slot ->
+                    val restored = slot.copyChars()
+                    if (restored.isNotEmpty()) {
+                        controller.suppressDraftSync = true
+                        try {
+                            input.setText(restored, 0, restored.size)
+                            input.setSelection(restored.size)
+                        } finally {
+                            restored.fill('\u0000')
+                            controller.suppressDraftSync = false
+                        }
+                    }
+                }
                 controller.layout = layout
                 controller.editText = input
                 layout

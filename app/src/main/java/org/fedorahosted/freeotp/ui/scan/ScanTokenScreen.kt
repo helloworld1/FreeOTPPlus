@@ -172,6 +172,9 @@ fun ScanTokenScreen(
     DisposableEffect(hasCameraPermission, previewViewRef, lifecycleOwner) {
         val activePreviewView = previewViewRef
         var boundProvider: ProcessCameraProvider? = null
+        val displayManager = context.getSystemService(android.content.Context.DISPLAY_SERVICE)
+            as? android.hardware.display.DisplayManager
+        var displayListener: android.hardware.display.DisplayManager.DisplayListener? = null
 
         if (
             hasCameraPermission &&
@@ -211,20 +214,41 @@ fun ScanTokenScreen(
                             return@addListener
                         }
 
+                        val initialRotation = activePreviewView.display?.rotation ?: Surface.ROTATION_0
                         val resolutionSelector = ResolutionSelector.Builder()
                             .setAspectRatioStrategy(AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY)
                             .build()
 
                         val preview = Preview.Builder()
                             .setResolutionSelector(resolutionSelector)
-                            .setTargetRotation(Surface.ROTATION_0)
+                            .setTargetRotation(initialRotation)
                             .build()
                         preview.setSurfaceProvider(activePreviewView.surfaceProvider)
 
                         val imageAnalysis = ImageAnalysis.Builder()
                             .setResolutionSelector(resolutionSelector)
-                            .setTargetRotation(Surface.ROTATION_0)
+                            .setTargetRotation(initialRotation)
                             .build()
+
+                        if (displayManager != null) {
+                            val listener = object : android.hardware.display.DisplayManager.DisplayListener {
+                                override fun onDisplayAdded(displayId: Int) = Unit
+                                override fun onDisplayRemoved(displayId: Int) = Unit
+                                override fun onDisplayChanged(displayId: Int) {
+                                    val viewDisplay = activePreviewView.display ?: return
+                                    if (viewDisplay.displayId == displayId) {
+                                        val nextRotation = viewDisplay.rotation
+                                        preview.targetRotation = nextRotation
+                                        imageAnalysis.targetRotation = nextRotation
+                                    }
+                                }
+                            }
+                            displayListener = listener
+                            displayManager.registerDisplayListener(
+                                listener,
+                                android.os.Handler(android.os.Looper.getMainLooper()),
+                            )
+                        }
 
                         imageAnalysis.setAnalyzer(executorService) { imageProxy: ImageProxy ->
                             if (foundTokenFlag.get()) {
@@ -261,6 +285,9 @@ fun ScanTokenScreen(
         }
 
         onDispose {
+            displayListener?.let { listener ->
+                runCatching { displayManager?.unregisterDisplayListener(listener) }
+            }
             runCatching { boundProvider?.unbindAll() }
         }
     }

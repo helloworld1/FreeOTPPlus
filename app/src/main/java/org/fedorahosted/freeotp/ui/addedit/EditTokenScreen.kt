@@ -90,25 +90,29 @@ fun EditTokenScreen(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val currentOnNavigateBack by androidx.compose.runtime.rememberUpdatedState(onNavigateBack)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var showSourceChooser by rememberSaveable { mutableStateOf(false) }
     var showBuiltInPicker by rememberSaveable { mutableStateOf(false) }
-
-    // Security invariant: never persist revealed OTP secrets in SavedState / Bundle
-    var revealedSecret by remember(tokenId) { mutableStateOf<String?>(null) }
-    DisposableEffect(tokenId) {
-        onDispose {
-            revealedSecret = null
-        }
-    }
 
     LaunchedEffect(tokenId) {
         viewModel.loadTokenIfNeeded(tokenId)
     }
 
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect { event ->
+            when (event) {
+                EditTokenEvent.Saved -> currentOnNavigateBack()
+                EditTokenEvent.ImagePickFailed -> {
+                    Toast.makeText(context, R.string.fail_to_add_image, Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
     LaunchedEffect(state.tokenMissing) {
         if (state.tokenMissing) {
-            onNavigateBack()
+            currentOnNavigateBack()
         }
     }
 
@@ -116,15 +120,13 @@ fun EditTokenScreen(
         contract = ActivityResultContracts.GetContent(),
     ) { uri ->
         if (uri != null) {
-            viewModel.savePickedDeviceImage(uri) {
-                Toast.makeText(context, R.string.fail_to_add_image, Toast.LENGTH_SHORT).show()
-            }
+            viewModel.savePickedDeviceImage(uri)
         }
     }
 
     EditTokenScreenContent(
         state = state,
-        revealedSecret = revealedSecret,
+        revealedSecret = state.revealedSecret,
         onIssuerChange = viewModel::updateIssuer,
         onLabelChange = viewModel::updateLabel,
         onToggleCategory = viewModel::toggleCategory,
@@ -134,18 +136,18 @@ fun EditTokenScreen(
         onRestoreDefaults = viewModel::restoreDefaults,
         onRevealSecretClick = {
             val token = state.storedToken ?: return@EditTokenScreenContent
-            if (revealedSecret == null) {
+            if (state.revealedSecret == null) {
                 onRequestRevealSecret(token) { decrypted ->
-                    revealedSecret = decrypted
+                    viewModel.setRevealedSecret(decrypted)
                 }
             }
         },
         onCopySecretClick = {
-            revealedSecret?.let(onCopySensitiveSecret)
+            state.revealedSecret?.let(onCopySensitiveSecret)
         },
         onCancel = onNavigateBack,
         onSave = {
-            viewModel.saveTokenChanges(onSaved = onNavigateBack)
+            viewModel.saveTokenChanges()
         },
         modifier = modifier,
     )

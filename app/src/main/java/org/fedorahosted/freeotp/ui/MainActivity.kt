@@ -24,8 +24,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
 import androidx.core.view.ViewCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -33,26 +32,26 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
-import com.bumptech.glide.Glide
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import org.fedorahosted.freeotp.R
 import org.fedorahosted.freeotp.data.AuthMode
 import org.fedorahosted.freeotp.data.EncryptionType
-import org.fedorahosted.freeotp.data.InvalidEncryptionKeyException
 import org.fedorahosted.freeotp.data.OtpToken
 import org.fedorahosted.freeotp.data.OtpTokenDatabase
 import org.fedorahosted.freeotp.data.OtpTokenFactory
 import org.fedorahosted.freeotp.data.OtpTokenType
 import org.fedorahosted.freeotp.data.TokenCryptoManager
-import org.fedorahosted.freeotp.data.TokenImportMode
 import org.fedorahosted.freeotp.data.TokenSortOrder
 import org.fedorahosted.freeotp.data.legacy.ImportExportUtil
 import org.fedorahosted.freeotp.data.util.TokenCodeUtil
+import org.fedorahosted.freeotp.ui.MainViewModel.ActivityEffect
+import org.fedorahosted.freeotp.ui.MainViewModel.AuthGateDialogState
+import org.fedorahosted.freeotp.ui.MainViewModel.DialogErrorSpec
+import org.fedorahosted.freeotp.ui.MainViewModel.SensitiveActionTarget
+import org.fedorahosted.freeotp.ui.MainViewModel.TransientDialogState
 import org.fedorahosted.freeotp.ui.components.DialogWindowRegistry
 import org.fedorahosted.freeotp.ui.dialogs.AppLaunchRetryDialog
 import org.fedorahosted.freeotp.ui.dialogs.BackupImportDialog
@@ -94,65 +93,6 @@ class MainActivity : AppCompatActivity() {
         EXPORT_IMAGES,
     }
 
-    private data class PendingDocumentResult(
-        val action: DocumentAction,
-        val uri: Uri,
-    )
-
-    private data class SnackbarRequest(
-        val message: String,
-        val duration: SnackbarDuration,
-    )
-
-    private sealed interface TransientDialogState {
-        data class SortConfirm(val order: TokenSortOrder) : TransientDialogState
-        data class ExportEncryptionChoice(
-            val isJson: Boolean,
-            val useCurrentKey: Boolean,
-        ) : TransientDialogState
-        data class SetExportEncryptionKey(
-            val pendingTargetUri: Uri? = null,
-        ) : TransientDialogState
-        data class DeepLinkAddToken(
-            val uri: Uri,
-            val token: OtpToken,
-        ) : TransientDialogState
-        data object ScreenLockRequired : TransientDialogState
-        data object SetEncryptionKey : TransientDialogState
-        data class DisableEncryptionWarning(val targetMode: AuthMode) : TransientDialogState
-        data class VerifyKeyPrompt(
-            @param:StringRes val titleRes: Int,
-            @param:StringRes val messageRes: Int,
-            @param:StringRes val positiveButtonRes: Int,
-            val onSubmit: suspend (passphrase: CharArray) -> String?,
-        ) : TransientDialogState
-        data class BackupImport(
-            val requiresPassword: Boolean,
-            @param:StringRes val titleRes: Int,
-            @param:StringRes val encryptedMessageRes: Int,
-            @param:StringRes val unencryptedMessageRes: Int,
-            @param:StringRes val passwordHintRes: Int,
-            @param:StringRes val incorrectPasswordRes: Int,
-            @param:StringRes val failedSnackbarRes: Int,
-            val logLabel: String,
-            val onImport: suspend (CharArray?, TokenImportMode) -> Unit,
-        ) : TransientDialogState
-    }
-
-    private sealed interface AuthGateDialogState {
-        data object None : AuthGateDialogState
-        data class AppLaunchRetry(val errorMessage: String?) : AuthGateDialogState
-        data object AppLaunchNoScreenLock : AuthGateDialogState
-        data class ManualKeyUnlock(
-            val isLaunchGate: Boolean,
-            val biometricInvalidated: Boolean,
-            val canOfferBiometric: Boolean,
-            val initialBiometricChecked: Boolean,
-            @param:StringRes val biometricCheckboxLabelRes: Int?,
-            @param:StringRes val messageRes: Int,
-        ) : AuthGateDialogState
-    }
-
     @Inject lateinit var importFromUtil: ImportExportUtil
     @Inject lateinit var settings: Settings
     @Inject lateinit var otpTokenDatabase: OtpTokenDatabase
@@ -168,20 +108,9 @@ class MainActivity : AppCompatActivity() {
 
     internal val dialogWindowRegistry = DialogWindowRegistry()
     private val snackbarHostState = SnackbarHostState()
-    private val snackbarChannel = Channel<SnackbarRequest>(Channel.BUFFERED)
     private var navControllerRef: NavHostController? = null
 
-    private var shareQrTokenId by mutableStateOf<Long?>(null)
-    private var deleteTokenId by mutableStateOf<Long?>(null)
-    private var activeTransientDialog by mutableStateOf<TransientDialogState?>(null)
-    private var activeAuthGateDialog by mutableStateOf<AuthGateDialogState>(AuthGateDialogState.None)
-
     private var isAuthPromptInProgress = false
-    private var pendingAppLaunchRetryDialog = false
-    private var pendingAppLaunchRetryMessage: String? = null
-    private var pendingDeepLinkUri: Uri? = null
-    private var pendingDocumentResult: PendingDocumentResult? = null
-    private var pendingExportEncrypted = false
 
     @VisibleForTesting
     internal var createJsonDocumentLauncherOverride: ((suggestedFileName: String) -> Unit)? = null
@@ -259,11 +188,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     fun openShareQrDialog(tokenId: Long) {
-        shareQrTokenId = tokenId
+        viewModel.openShareQrDialog(tokenId)
     }
 
     fun openDeleteTokenDialog(tokenId: Long) {
-        deleteTokenId = tokenId
+        viewModel.openDeleteTokenDialog(tokenId)
     }
 
     fun navigateBack(): Boolean {
@@ -282,11 +211,6 @@ class MainActivity : AppCompatActivity() {
         return viewModel.isAuthenticated() && tokenCryptoManager.isUnlocked()
     }
 
-    private fun dismissTransientDialog() {
-        activeTransientDialog = null
-        dismissSnackbar()
-    }
-
     fun dismissSnackbar() {
         snackbarHostState.currentSnackbarData?.dismiss()
     }
@@ -296,24 +220,13 @@ class MainActivity : AppCompatActivity() {
         duration: SnackbarDuration = SnackbarDuration.Short,
     ) {
         snackbarHostState.currentSnackbarData?.dismiss()
-        snackbarChannel.trySend(
-            SnackbarRequest(
-                message = getString(messageRes),
-                duration = duration,
-            )
-        )
+        viewModel.emitSnackbar(messageRes = messageRes, duration = duration)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         settings.refreshFlows()
-
-        if (savedInstanceState != null) {
-            pendingExportEncrypted = savedInstanceState.getBoolean(STATE_PENDING_EXPORT_ENCRYPTED, false)
-            @Suppress("DEPRECATION")
-            pendingDeepLinkUri = savedInstanceState.getParcelable(STATE_PENDING_DEEP_LINK_URI)
-        }
 
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
             ViewCompat.setImportantForAutofill(
@@ -326,25 +239,31 @@ class MainActivity : AppCompatActivity() {
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                viewModel.getAuthState().collect { authState ->
-                    if (authState == MainViewModel.AuthState.UNAUTHENTICATED) {
-                        dismissTransientDialog()
-                        shareQrTokenId = null
-                        deleteTokenId = null
-                        navControllerRef?.let { controller ->
-                            if (controller.currentDestination?.route != FreeOtpDestination.TOKEN_LIST) {
-                                controller.popBackStack(FreeOtpDestination.TOKEN_LIST, inclusive = false)
+                launch {
+                    viewModel.getAuthState().collect { authState ->
+                        if (authState == MainViewModel.AuthState.UNAUTHENTICATED) {
+                            dismissSnackbar()
+                            navControllerRef?.let { controller ->
+                                if (controller.currentDestination?.route != FreeOtpDestination.TOKEN_LIST) {
+                                    controller.popBackStack(FreeOtpDestination.TOKEN_LIST, inclusive = false)
+                                }
                             }
+                            if (!isFinishing && !isDestroyed) {
+                                verifyAuthentication()
+                            }
+                        } else {
+                            viewModel.pendingAppLaunchRetryDialog = false
+                            viewModel.pendingAppLaunchRetryMessage = null
+                            viewModel.dismissAuthGateDialog()
+                            processPendingDeepLinkIfAny()
+                            processPendingDocumentResultIfAny()
                         }
-                        if (!isFinishing && !isDestroyed) {
-                            verifyAuthentication()
-                        }
-                    } else {
-                        pendingAppLaunchRetryDialog = false
-                        pendingAppLaunchRetryMessage = null
-                        dismissAuthDialog()
-                        processPendingDeepLinkIfAny()
-                        processPendingDocumentResultIfAny()
+                    }
+                }
+
+                launch {
+                    viewModel.activityEffects.collect { effect ->
+                        handleActivityEffect(effect)
                     }
                 }
             }
@@ -353,11 +272,14 @@ class MainActivity : AppCompatActivity() {
         setContent {
             val navController = rememberNavController()
             navControllerRef = navController
+            val shareQrTokenId by viewModel.shareQrTokenIdFlow.collectAsStateWithLifecycle()
+            val deleteTokenId by viewModel.deleteTokenIdFlow.collectAsStateWithLifecycle()
 
             LaunchedEffect(snackbarHostState) {
-                snackbarChannel.receiveAsFlow().collect { req ->
+                viewModel.snackbarEvents.collect { req ->
+                    snackbarHostState.currentSnackbarData?.dismiss()
                     snackbarHostState.showSnackbar(
-                        message = req.message,
+                        message = getString(req.messageRes),
                         duration = req.duration,
                     )
                 }
@@ -374,15 +296,14 @@ class MainActivity : AppCompatActivity() {
                 executorService = executorService,
                 shareQrTokenId = shareQrTokenId,
                 deleteTokenId = deleteTokenId,
-                onDismissShareQrDialog = { shareQrTokenId = null },
-                onDismissDeleteTokenDialog = { deleteTokenId = null },
+                onDismissShareQrDialog = viewModel::dismissShareQrDialog,
+                onDismissDeleteTokenDialog = viewModel::dismissDeleteTokenDialog,
+                onConfirmDeleteToken = viewModel::confirmDeleteToken,
                 onOpenShareQrDialog = { token ->
-                    AuthenticationUtil.authenticateForSensitiveAction(this, settings, tokenCryptoManager) {
-                        shareQrTokenId = token.id
-                    }
+                    authenticateForSensitiveTarget(SensitiveActionTarget.ShareQr(token.id))
                 },
                 onOpenDeleteTokenDialog = { token ->
-                    deleteTokenId = token.id
+                    viewModel.openDeleteTokenDialog(token.id)
                 },
                 onTokenCardClick = ::handleTokenCardClick,
                 onAdvanceHotp = ::handleAdvanceHotpCounter,
@@ -439,19 +360,61 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun handleActivityEffect(effect: ActivityEffect) {
+        when (effect) {
+            is ActivityEffect.LaunchExportCreateFile -> {
+                if (!launchExportCreateFile(effect.isJson)) {
+                    viewModel.clearPendingExportSetupMaterial()
+                    viewModel.pendingExportEncrypted = false
+                }
+            }
+            ActivityEffect.LaunchExportImagesPicker -> {
+                val timestamp = dateFormatter.format(Date())
+                launchSystemPicker {
+                    createImagesZipLauncher.launch("freeotp_images_$timestamp.zip")
+                }
+            }
+            is ActivityEffect.LaunchShareTokenChooser -> {
+                launchShareTokenChooser(effect.uri)
+            }
+            ActivityEffect.PromptBiometricVaultWrap -> {
+                promptBiometricVaultEncryptionWrap()
+            }
+            ActivityEffect.PromptBiometricReenableAfterUnlock -> {
+                promptReenableBiometricAfterManualUnlock()
+            }
+            ActivityEffect.RequireReauthentication -> {
+                verifyAuthentication()
+            }
+        }
+    }
+
+    @Composable
+    private fun DialogErrorSpec.resolveText(): String {
+        return if (intArg != null) {
+            stringResource(messageRes, intArg)
+        } else {
+            stringResource(messageRes)
+        }
+    }
+
     @Composable
     private fun RenderActivityDialogs() {
-        when (val authDialog = activeAuthGateDialog) {
+        val authDialog by viewModel.activeAuthGateDialogFlow.collectAsStateWithLifecycle()
+        val transientDialog by viewModel.activeTransientDialogFlow.collectAsStateWithLifecycle()
+        val dialogUiState by viewModel.dialogUiStateFlow.collectAsStateWithLifecycle()
+
+        when (val activeAuth = authDialog) {
             AuthGateDialogState.None -> Unit
             is AuthGateDialogState.AppLaunchRetry -> {
                 AppLaunchRetryDialog(
-                    errorMessage = authDialog.errorMessage,
+                    errorMessage = activeAuth.errorMessage,
                     onRetryUnlock = {
-                        activeAuthGateDialog = AuthGateDialogState.None
+                        viewModel.dismissAuthGateDialog()
                         verifyAuthentication()
                     },
                     onCancelAndExit = {
-                        activeAuthGateDialog = AuthGateDialogState.None
+                        viewModel.dismissAuthGateDialog()
                         finish()
                     },
                 )
@@ -459,48 +422,46 @@ class MainActivity : AppCompatActivity() {
             AuthGateDialogState.AppLaunchNoScreenLock -> {
                 ScreenLockDisabledDialog(
                     onSetUpScreenLock = {
-                        activeAuthGateDialog = AuthGateDialogState.None
+                        viewModel.dismissAuthGateDialog()
                         openSecuritySettings()
                     },
                     onTurnOffAppLaunchAuth = {
-                        activeAuthGateDialog = AuthGateDialogState.None
+                        viewModel.dismissAuthGateDialog()
                         disableAppLaunchWhenScreenLockMissing()
                     },
                     onCancelAndExit = {
-                        activeAuthGateDialog = AuthGateDialogState.None
+                        viewModel.dismissAuthGateDialog()
                         finish()
                     },
                 )
             }
             is AuthGateDialogState.ManualKeyUnlock -> {
-                androidx.compose.runtime.key(authDialog) {
+                androidx.compose.runtime.key(activeAuth) {
                     ManualKeyPromptDialog(
                         titleRes = R.string.unlock_tokens_title,
-                        messageRes = authDialog.messageRes,
+                        messageRes = activeAuth.messageRes,
                         positiveButtonRes = R.string.unlock_text,
-                        cancelable = !authDialog.isLaunchGate,
-                        biometricCheckboxLabelRes = authDialog.biometricCheckboxLabelRes,
-                        initialBiometricChecked = authDialog.initialBiometricChecked,
-                        onCancel = {
-                            activeAuthGateDialog = AuthGateDialogState.None
-                            if (authDialog.isLaunchGate) {
-                                finish()
-                            }
+                        cancelable = !activeAuth.isLaunchGate,
+                        biometricCheckboxLabelRes = activeAuth.biometricCheckboxLabelRes,
+                        initialBiometricChecked = activeAuth.initialBiometricChecked,
+                        keyDraftSlot = viewModel.primaryPassphraseDraft,
+                        externalErrorMessage = dialogUiState.keyError?.resolveText(),
+                        externalIsSubmitting = dialogUiState.isSubmitting,
+                        biometricCheckedState = dialogUiState.biometricChecked,
+                        onBiometricCheckedChange = viewModel::updateDialogBiometricChecked,
+                        onClearError = viewModel::clearDialogKeyError,
+                        onSubmitInViewModel = { chars, useBiometric, onAcceptedAndDone ->
+                            viewModel.submitManualKeyUnlock(
+                                dialog = activeAuth,
+                                passphraseChars = chars,
+                                useBiometric = useBiometric,
+                                onAcceptedAndDone = onAcceptedAndDone,
+                            )
                         },
-                        onSubmit = { chars, biometricChecked ->
-                            if (!tokenCryptoManager.unlockWithPassphrase(chars)) {
-                                getString(R.string.incorrect_encryption_key)
-                            } else {
-                                if (authDialog.canOfferBiometric) {
-                                    settings.enableBiometricUnlock = biometricChecked
-                                }
-                                activeAuthGateDialog = AuthGateDialogState.None
-                                if (authDialog.canOfferBiometric && biometricChecked) {
-                                    promptReenableBiometricAfterManualUnlock()
-                                } else {
-                                    onAuthCompleted()
-                                }
-                                null
+                        onCancel = {
+                            viewModel.dismissAuthGateDialog()
+                            if (activeAuth.isLaunchGate) {
+                                finish()
                             }
                         },
                     )
@@ -508,15 +469,18 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        when (val transient = activeTransientDialog) {
+        when (val transient = transientDialog) {
             null -> Unit
             is TransientDialogState.SortConfirm -> {
                 SortConfirmationDialog(
                     onConfirm = {
-                        activeTransientDialog = null
+                        viewModel.dismissTransientDialog()
                         viewModel.sortTokens(transient.order)
                     },
-                    onDismiss = { activeTransientDialog = null },
+                    onDismiss = {
+                        viewModel.dismissTransientDialog()
+                        dismissSnackbar()
+                    },
                 )
             }
             is TransientDialogState.ExportEncryptionChoice -> {
@@ -525,24 +489,26 @@ class MainActivity : AppCompatActivity() {
                     onExportEncrypted = {
                         viewModel.clearPendingExportSetupMaterial()
                         if (transient.isJson && settings.authMode != AuthMode.TOKEN_ENCRYPTED) {
-                            activeTransientDialog = TransientDialogState.SetExportEncryptionKey(
-                                pendingTargetUri = null,
+                            viewModel.showTransientDialog(
+                                TransientDialogState.SetExportEncryptionKey(pendingTargetUri = null)
                             )
                         } else {
-                            activeTransientDialog = null
-                            pendingExportEncrypted = true
-                            launchExportCreateFile(transient.isJson)
+                            viewModel.dismissTransientDialog()
+                            viewModel.pendingExportEncrypted = true
+                            if (!launchExportCreateFile(transient.isJson)) {
+                                viewModel.pendingExportEncrypted = false
+                            }
                         }
                     },
                     onExportDecrypted = {
                         viewModel.clearPendingExportSetupMaterial()
-                        activeTransientDialog = null
-                        pendingExportEncrypted = false
+                        viewModel.dismissTransientDialog()
+                        viewModel.pendingExportEncrypted = false
                         launchExportCreateFile(transient.isJson)
                     },
                     onDismiss = {
                         viewModel.clearPendingExportSetupMaterial()
-                        activeTransientDialog = null
+                        viewModel.dismissTransientDialog()
                     },
                 )
             }
@@ -551,43 +517,20 @@ class MainActivity : AppCompatActivity() {
                     SetEncryptionKeyDialog(
                         titleRes = R.string.set_encryption_key_title,
                         messageRes = R.string.export_set_encryption_key_message,
-                        onDismiss = {
-                            viewModel.clearPendingExportSetupMaterial()
-                            pendingExportEncrypted = false
-                            activeTransientDialog = null
-                        },
-                        onSubmitValidKey = { passphraseChars ->
-                            val setupMaterial = tokenCryptoManager.deriveSetupMaterial(passphraseChars)
-                            val targetUri = transient.pendingTargetUri
-                            if (targetUri != null) {
-                                try {
-                                    importFromUtil.exportJsonFile(
-                                        uri = targetUri,
-                                        encrypt = true,
-                                        backupSetupMaterial = setupMaterial,
-                                    )
-                                    pendingExportEncrypted = false
-                                    activeTransientDialog = null
-                                    showSnackbar(R.string.export_succeeded_text)
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } catch (e: Exception) {
-                                    Log.e(TAG, "Export JSON failed", e)
-                                    pendingExportEncrypted = false
-                                    activeTransientDialog = null
-                                    showSnackbar(R.string.export_failed_text)
-                                } finally {
-                                    setupMaterial.clear()
-                                }
-                            } else {
-                                viewModel.stagePendingExportSetupMaterial(setupMaterial)
-                                pendingExportEncrypted = true
-                                activeTransientDialog = null
-                                if (!launchExportCreateFile(isJson = true)) {
-                                    viewModel.clearPendingExportSetupMaterial()
-                                    pendingExportEncrypted = false
-                                }
-                            }
+                        keyDraftSlot = viewModel.primaryPassphraseDraft,
+                        confirmDraftSlot = viewModel.confirmPassphraseDraft,
+                        externalKeyError = dialogUiState.keyError?.resolveText(),
+                        externalConfirmError = dialogUiState.confirmError?.resolveText(),
+                        externalIsSubmitting = dialogUiState.isSubmitting,
+                        onClearKeyError = viewModel::clearDialogKeyError,
+                        onClearConfirmError = viewModel::clearDialogConfirmError,
+                        onDismiss = viewModel::dismissTransientDialog,
+                        onSubmitKeyInViewModel = { passphraseChars, confirmChars ->
+                            viewModel.submitSetExportEncryptionKey(
+                                pendingTargetUri = transient.pendingTargetUri,
+                                passphraseChars = passphraseChars,
+                                confirmChars = confirmChars,
+                            )
                         },
                     )
                 }
@@ -598,50 +541,113 @@ class MainActivity : AppCompatActivity() {
                     token = transient.token,
                     imageRefreshVersion = imageRefreshVersion,
                     onConfirmAdd = {
-                        activeTransientDialog = null
-                        confirmDeepLinkAddToken(transient.uri, transient.token)
+                        viewModel.confirmDeepLinkAddToken(transient.uri, transient.token)
                     },
-                    onDismiss = { activeTransientDialog = null },
+                    onDismiss = viewModel::dismissTransientDialog,
                 )
             }
             TransientDialogState.ScreenLockRequired -> {
                 ScreenLockRequiredDialog(
                     onOpenSettings = {
-                        activeTransientDialog = null
+                        viewModel.dismissTransientDialog()
                         openSecuritySettings()
                     },
-                    onDismiss = { activeTransientDialog = null },
+                    onDismiss = viewModel::dismissTransientDialog,
                 )
             }
             TransientDialogState.SetEncryptionKey -> {
                 SetEncryptionKeyDialog(
-                    onDismiss = { activeTransientDialog = null },
-                    onSubmitValidKey = { passphraseChars ->
-                        val setupMaterial = tokenCryptoManager.deriveSetupMaterial(passphraseChars)
-                        completeTokenEncryptionSetup(setupMaterial)
+                    keyDraftSlot = viewModel.primaryPassphraseDraft,
+                    confirmDraftSlot = viewModel.confirmPassphraseDraft,
+                    externalKeyError = dialogUiState.keyError?.resolveText(),
+                    externalConfirmError = dialogUiState.confirmError?.resolveText(),
+                    externalIsSubmitting = dialogUiState.isSubmitting,
+                    onClearKeyError = viewModel::clearDialogKeyError,
+                    onClearConfirmError = viewModel::clearDialogConfirmError,
+                    onDismiss = viewModel::dismissTransientDialog,
+                    onSubmitKeyInViewModel = { passphraseChars, confirmChars ->
+                        viewModel.submitSetVaultEncryptionKey(
+                            passphraseChars = passphraseChars,
+                            confirmChars = confirmChars,
+                            canStrongBiometric = AuthenticationUtil.canAuthenticateStrongBiometric(this@MainActivity),
+                        )
                     },
                 )
             }
             is TransientDialogState.DisableEncryptionWarning -> {
                 DisableEncryptionWarningDialog(
                     onConfirm = {
-                        activeTransientDialog = null
+                        viewModel.dismissTransientDialog()
                         authenticateAndDisableEncryption(transient.targetMode)
                     },
-                    onDismiss = { activeTransientDialog = null },
+                    onDismiss = viewModel::dismissTransientDialog,
                 )
             }
-            is TransientDialogState.VerifyKeyPrompt -> {
+            is TransientDialogState.VerifyKeyToDisableEncryption -> {
                 androidx.compose.runtime.key(transient) {
                     ManualKeyPromptDialog(
-                        titleRes = transient.titleRes,
-                        messageRes = transient.messageRes,
-                        positiveButtonRes = transient.positiveButtonRes,
+                        titleRes = R.string.verify_encryption_key_title,
+                        messageRes = R.string.verify_encryption_key_message,
+                        positiveButtonRes = R.string.ok_text,
                         cancelable = true,
                         biometricCheckboxLabelRes = null,
-                        onCancel = { activeTransientDialog = null },
-                        onSubmit = { chars, _ ->
-                            transient.onSubmit(chars)
+                        keyDraftSlot = viewModel.primaryPassphraseDraft,
+                        externalErrorMessage = dialogUiState.keyError?.resolveText(),
+                        externalIsSubmitting = dialogUiState.isSubmitting,
+                        onClearError = viewModel::clearDialogKeyError,
+                        onCancel = viewModel::dismissTransientDialog,
+                        onSubmitInViewModel = { chars, _, onAcceptedAndDone ->
+                            viewModel.submitVerifyKeyToDisableEncryption(
+                                targetMode = transient.targetMode,
+                                passphraseChars = chars,
+                                onAcceptedAndDone = onAcceptedAndDone,
+                            )
+                        },
+                    )
+                }
+            }
+            is TransientDialogState.ImportEncryptedKeyUri -> {
+                androidx.compose.runtime.key(transient) {
+                    ManualKeyPromptDialog(
+                        titleRes = R.string.import_encrypted_backup_title,
+                        messageRes = R.string.import_encrypted_backup_message,
+                        positiveButtonRes = R.string.import_text,
+                        cancelable = true,
+                        biometricCheckboxLabelRes = null,
+                        keyDraftSlot = viewModel.primaryPassphraseDraft,
+                        externalErrorMessage = dialogUiState.keyError?.resolveText(),
+                        externalIsSubmitting = dialogUiState.isSubmitting,
+                        onClearError = viewModel::clearDialogKeyError,
+                        onCancel = viewModel::dismissTransientDialog,
+                        onSubmitInViewModel = { chars, _, onAcceptedAndDone ->
+                            viewModel.submitEncryptedKeyUriImport(
+                                uri = transient.uri,
+                                passphraseChars = chars,
+                                onAcceptedAndDone = onAcceptedAndDone,
+                            )
+                        },
+                    )
+                }
+            }
+            is TransientDialogState.ManualSensitiveActionVerify -> {
+                androidx.compose.runtime.key(transient) {
+                    ManualKeyPromptDialog(
+                        titleRes = R.string.verify_encryption_key_title,
+                        messageRes = R.string.verify_encryption_key_message,
+                        positiveButtonRes = R.string.ok_text,
+                        cancelable = true,
+                        biometricCheckboxLabelRes = null,
+                        keyDraftSlot = viewModel.primaryPassphraseDraft,
+                        externalErrorMessage = dialogUiState.keyError?.resolveText(),
+                        externalIsSubmitting = dialogUiState.isSubmitting,
+                        onClearError = viewModel::clearDialogKeyError,
+                        onCancel = viewModel::dismissTransientDialog,
+                        onSubmitInViewModel = { chars, _, onAcceptedAndDone ->
+                            viewModel.submitManualSensitiveActionVerify(
+                                target = transient.target,
+                                passphraseChars = chars,
+                                onAcceptedAndDone = onAcceptedAndDone,
+                            )
                         },
                     )
                 }
@@ -650,30 +656,25 @@ class MainActivity : AppCompatActivity() {
                 androidx.compose.runtime.key(transient) {
                     BackupImportDialog(
                         requiresPassword = transient.requiresPassword,
-                        titleRes = transient.titleRes,
-                        encryptedMessageRes = transient.encryptedMessageRes,
-                        unencryptedMessageRes = transient.unencryptedMessageRes,
-                        passwordHintRes = transient.passwordHintRes,
-                        incorrectPasswordRes = transient.incorrectPasswordRes,
-                        onDismiss = { activeTransientDialog = null },
-                        onSubmit = { passphrase, selectedMode ->
-                            try {
-                                transient.onImport(passphrase, selectedMode)
-                                Glide.get(this@MainActivity).clearMemory()
-                                viewModel.notifyTokenImagesChanged()
-                                activeTransientDialog = null
-                                showSnackbar(R.string.import_succeeded_text)
-                                null
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (_: InvalidEncryptionKeyException) {
-                                getString(transient.incorrectPasswordRes)
-                            } catch (e: Exception) {
-                                Log.e(TAG, "Import ${transient.logLabel} failed", e)
-                                activeTransientDialog = null
-                                showSnackbar(transient.failedSnackbarRes)
-                                null
-                            }
+                        titleRes = transient.format.titleRes,
+                        encryptedMessageRes = transient.format.encryptedMessageRes,
+                        unencryptedMessageRes = transient.format.unencryptedMessageRes,
+                        passwordHintRes = transient.format.passwordHintRes,
+                        incorrectPasswordRes = transient.format.incorrectPasswordRes,
+                        keyDraftSlot = viewModel.primaryPassphraseDraft,
+                        selectedModeState = dialogUiState.selectedImportMode,
+                        onSelectMode = viewModel::updateDialogSelectedImportMode,
+                        externalErrorMessage = dialogUiState.keyError?.resolveText(),
+                        externalIsSubmitting = dialogUiState.isSubmitting,
+                        onClearError = viewModel::clearDialogKeyError,
+                        onDismiss = viewModel::dismissTransientDialog,
+                        onSubmitInViewModel = { passphrase, selectedMode, onAcceptedAndDone ->
+                            viewModel.submitBackupImport(
+                                dialog = transient,
+                                passphraseChars = passphrase,
+                                selectedMode = selectedMode,
+                                onAcceptedAndDone = onAcceptedAndDone,
+                            )
                         },
                     )
                 }
@@ -757,80 +758,82 @@ class MainActivity : AppCompatActivity() {
         viewModel.putActiveTokenCode(token.id, codes)
     }
 
+    private fun authenticateForSensitiveTarget(target: SensitiveActionTarget) {
+        if (settings.authMode != AuthMode.NONE && !isSessionAuthenticated()) {
+            return
+        }
+        if (AuthenticationUtil.authCallbackOverride != null ||
+            settings.authMode != AuthMode.TOKEN_ENCRYPTED ||
+            AuthenticationUtil.hasScreenLock(this)
+        ) {
+            AuthenticationUtil.authenticateIfScreenLockEnabled(this) {
+                viewModel.executeVerifiedSensitiveAction(target)
+            }
+            return
+        }
+        viewModel.showTransientDialog(TransientDialogState.ManualSensitiveActionVerify(target))
+    }
+
     private fun handleShareTokenToOtherApps(token: OtpToken) {
-        AuthenticationUtil.authenticateForSensitiveAction(this, settings, tokenCryptoManager) {
-            if (!tokenCryptoManager.isUnlocked()) {
-                isSessionAuthenticated()
-                return@authenticateForSensitiveAction
+        authenticateForSensitiveTarget(SensitiveActionTarget.ShareToOtherApps(token.id))
+    }
+
+    private fun launchShareTokenChooser(tokenUri: Uri) {
+        try {
+            val shareIntent = Intent(Intent.ACTION_VIEW, tokenUri).apply {
+                putExtra(SHARE_FROM_PACKAGE_NAME_INTENT_EXTRA, packageName)
             }
-            try {
-                val plainToken = tokenCryptoManager.decryptToken(token)
-                val shareIntent = Intent(Intent.ACTION_VIEW, OtpTokenFactory.toUri(plainToken)).apply {
-                    putExtra(SHARE_FROM_PACKAGE_NAME_INTENT_EXTRA, packageName)
-                }
-                startActivity(Intent.createChooser(shareIntent, null))
-            } catch (e: GeneralSecurityException) {
-                Log.e(TAG, "Failed decrypting token for sharing", e)
-                showSnackbar(R.string.invalid_token)
-            } catch (e: IllegalStateException) {
-                Log.w(TAG, "Token vault locked before sharing token", e)
-                if (!tokenCryptoManager.isUnlocked()) {
-                    isSessionAuthenticated()
-                } else {
-                    showSnackbar(R.string.invalid_token)
-                }
-            } catch (e: IllegalArgumentException) {
-                Log.e(TAG, "Invalid token URI for sharing", e)
-                showSnackbar(R.string.invalid_token)
-            } catch (e: ActivityNotFoundException) {
-                Log.e(TAG, "No activity available to share token", e)
-                showSnackbar(R.string.launch_file_browser_failure)
-            }
+            startActivity(Intent.createChooser(shareIntent, null))
+        } catch (e: ActivityNotFoundException) {
+            Log.e(TAG, "No activity available to share token", e)
+            showSnackbar(R.string.launch_file_browser_failure)
         }
     }
 
     private fun handleRevealTokenSecret(token: OtpToken, onRevealed: (String) -> Unit) {
-        AuthenticationUtil.authenticateForSensitiveAction(this, settings, tokenCryptoManager) {
-            if (!tokenCryptoManager.isUnlocked()) {
-                isSessionAuthenticated()
-                return@authenticateForSensitiveAction
-            }
-            try {
-                val plaintextSecret = tokenCryptoManager.decryptSecret(token)
-                onRevealed(plaintextSecret)
-            } catch (e: GeneralSecurityException) {
-                Log.e(TAG, "Failed decrypting token secret", e)
-                showSnackbar(R.string.invalid_token)
-            } catch (e: IllegalStateException) {
-                Log.w(TAG, "Token vault locked before secret could be revealed", e)
+        if (settings.authMode != AuthMode.NONE && !isSessionAuthenticated()) {
+            return
+        }
+        if (AuthenticationUtil.authCallbackOverride != null ||
+            settings.authMode != AuthMode.TOKEN_ENCRYPTED ||
+            AuthenticationUtil.hasScreenLock(this)
+        ) {
+            AuthenticationUtil.authenticateIfScreenLockEnabled(this) {
                 if (!tokenCryptoManager.isUnlocked()) {
                     isSessionAuthenticated()
-                } else {
+                    return@authenticateIfScreenLockEnabled
+                }
+                try {
+                    val plaintextSecret = tokenCryptoManager.decryptSecret(token)
+                    onRevealed(plaintextSecret)
+                } catch (e: GeneralSecurityException) {
+                    Log.e(TAG, "Failed decrypting token secret", e)
+                    showSnackbar(R.string.invalid_token)
+                } catch (e: IllegalStateException) {
+                    Log.w(TAG, "Token vault locked before secret could be revealed", e)
+                    if (!tokenCryptoManager.isUnlocked()) {
+                        isSessionAuthenticated()
+                    } else {
+                        showSnackbar(R.string.invalid_token)
+                    }
+                } catch (e: IllegalArgumentException) {
+                    Log.e(TAG, "Invalid token secret state", e)
                     showSnackbar(R.string.invalid_token)
                 }
-            } catch (e: IllegalArgumentException) {
-                Log.e(TAG, "Invalid token secret state", e)
-                showSnackbar(R.string.invalid_token)
             }
+            return
         }
+
+        // Rotation-safe manual key verification path: delivers decrypted secret via MainViewModel
+        viewModel.showTransientDialog(
+            TransientDialogState.ManualSensitiveActionVerify(SensitiveActionTarget.RevealSecret(token.id))
+        )
     }
 
     internal fun requestManualKeyVerification(onVerified: () -> Unit) {
-        activeTransientDialog = TransientDialogState.VerifyKeyPrompt(
-            titleRes = R.string.verify_encryption_key_title,
-            messageRes = R.string.verify_encryption_key_message,
-            positiveButtonRes = R.string.ok_text,
-        ) { chars ->
-            if (tokenCryptoManager.unlockWithPassphrase(chars)) {
-                activeTransientDialog = null
-                if (!isFinishing && !isDestroyed) {
-                    onVerified()
-                }
-                null
-            } else {
-                getString(R.string.incorrect_encryption_key)
-            }
-        }
+        viewModel.showTransientDialog(
+            TransientDialogState.ManualSensitiveActionVerify(SensitiveActionTarget.CustomCallback(onVerified))
+        )
     }
 
     private fun applyThemeMode(mode: ThemeMode) {
@@ -838,19 +841,9 @@ class MainActivity : AppCompatActivity() {
         AppCompatDelegate.setDefaultNightMode(mode.nightMode)
     }
 
-    override fun onSaveInstanceState(outState: Bundle) {
-        super.onSaveInstanceState(outState)
-        outState.putBoolean(STATE_PENDING_EXPORT_ENCRYPTED, pendingExportEncrypted)
-        outState.putParcelable(STATE_PENDING_DEEP_LINK_URI, pendingDeepLinkUri)
-    }
-
     override fun onDestroy() {
         super.onDestroy()
         isAuthPromptInProgress = false
-        pendingAppLaunchRetryDialog = false
-        pendingAppLaunchRetryMessage = null
-        dismissTransientDialog()
-        dismissAuthDialog()
     }
 
     override fun onStart() {
@@ -868,19 +861,25 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (!isFinishing && !isDestroyed && !isSessionAuthenticated()) {
-            verifyAuthentication()
+        if (!isFinishing && !isDestroyed) {
+            when {
+                viewModel.hasPendingVaultBiometricSetup() && !isAuthPromptInProgress -> {
+                    promptBiometricVaultEncryptionWrap()
+                }
+                viewModel.pendingBiometricReenableAfterUnlock && !isAuthPromptInProgress -> {
+                    promptReenableBiometricAfterManualUnlock()
+                }
+                !isSessionAuthenticated() -> {
+                    verifyAuthentication()
+                }
+            }
         }
     }
 
     fun quitAndLock() {
-        dismissTransientDialog()
-        dismissAuthDialog()
-        shareQrTokenId = null
-        deleteTokenId = null
-        pendingExportEncrypted = false
+        dismissSnackbar()
         finish()
-        viewModel.lockSession()
+        viewModel.lockSession(clearQueuedExternalInputs = true)
     }
 
     internal fun clearActiveTokenCodes() {
@@ -890,19 +889,32 @@ class MainActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
 
-        if (packageName == intent.extras?.getString(SHARE_FROM_PACKAGE_NAME_INTENT_EXTRA)) {
+        val sharedFromPackage = runCatching {
+            intent.extras?.getString(SHARE_FROM_PACKAGE_NAME_INTENT_EXTRA)
+        }.getOrNull()
+        if (packageName == sharedFromPackage) {
             Log.i(TAG, "Intent shared from the same package name. Ignoring the intent and do not add the token")
             return
         }
 
-        if (intent.getBooleanExtra(EXTRA_DEEP_LINK_HANDLED, false)) {
+        val alreadyHandled = runCatching {
+            intent.getBooleanExtra(EXTRA_DEEP_LINK_HANDLED, false)
+        }.getOrDefault(false)
+        if (alreadyHandled) {
             return
         }
+
         val uri = intent.data ?: return
-        intent.putExtra(EXTRA_DEEP_LINK_HANDLED, true)
+        runCatching { intent.putExtra(EXTRA_DEEP_LINK_HANDLED, true) }
+
+        val uriText = uri.toString()
+        if (uriText.length > MAX_DEEP_LINK_URI_LENGTH) {
+            showSnackbar(R.string.invalid_token_uri_received)
+            return
+        }
 
         if (!viewModel.isAuthenticated() || !tokenCryptoManager.isUnlocked()) {
-            pendingDeepLinkUri = uri
+            viewModel.stagePendingDeepLinkUri(uri)
             return
         }
 
@@ -913,14 +925,17 @@ class MainActivity : AppCompatActivity() {
         if (!viewModel.isAuthenticated() || !tokenCryptoManager.isUnlocked()) {
             return
         }
-        val uri = pendingDeepLinkUri ?: return
-        pendingDeepLinkUri = null
+        val uri = viewModel.consumePendingDeepLinkUri() ?: return
         showAddTokenDeepLinkConfirmation(uri)
     }
 
     internal fun onQrCodeScanned(uri: Uri) {
+        if (uri.toString().length > MAX_DEEP_LINK_URI_LENGTH) {
+            showSnackbar(R.string.invalid_token_uri_received)
+            return
+        }
         if (!isSessionAuthenticated()) {
-            pendingDeepLinkUri = uri
+            viewModel.stagePendingDeepLinkUri(uri)
             verifyAuthentication()
             return
         }
@@ -933,7 +948,11 @@ class MainActivity : AppCompatActivity() {
             return
         }
         val rawText = clipboardUtil.readPlainText()?.trim()
-        if (rawText.isNullOrEmpty() || rawText.contains('\n') || rawText.contains('\r')) {
+        if (rawText.isNullOrEmpty() ||
+            rawText.length > MAX_DEEP_LINK_URI_LENGTH ||
+            rawText.contains('\n') ||
+            rawText.contains('\r')
+        ) {
             showSnackbar(R.string.invalid_clipboard_key_uri)
             return
         }
@@ -954,42 +973,12 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        activeTransientDialog = TransientDialogState.DeepLinkAddToken(
-            uri = uri,
-            token = token,
+        viewModel.showTransientDialog(
+            TransientDialogState.DeepLinkAddToken(
+                uri = uri,
+                token = token,
+            )
         )
-    }
-
-    private fun confirmDeepLinkAddToken(uri: Uri, token: OtpToken) {
-        if (!isSessionAuthenticated()) {
-            pendingDeepLinkUri = uri
-            verifyAuthentication()
-            return
-        }
-        lifecycleScope.launch {
-            try {
-                val insertedId = otpTokenDatabase.otpTokenDao().insertAtTop(
-                    tokenCryptoManager.encryptTokenForStorage(token)
-                )
-                viewModel.onTokenAdded(insertedId, token)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: IllegalStateException) {
-                Log.w(TAG, "Vault locked while adding deep-link token", e)
-                if (!isSessionAuthenticated()) {
-                    pendingDeepLinkUri = uri
-                    verifyAuthentication()
-                } else {
-                    showSnackbar(R.string.invalid_token)
-                }
-            } catch (e: GeneralSecurityException) {
-                Log.e(TAG, "Failed encrypting deep-link token", e)
-                showSnackbar(R.string.invalid_token)
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed adding deep-link token", e)
-                showSnackbar(R.string.invalid_token)
-            }
-        }
     }
 
     private inline fun launchSystemPicker(block: () -> Unit): Boolean {
@@ -1032,37 +1021,23 @@ class MainActivity : AppCompatActivity() {
 
     internal fun startExportTokenImages() {
         if (!isSessionAuthenticated()) return
-        AuthenticationUtil.authenticateForSensitiveAction(this, settings, tokenCryptoManager) {
-            val timestamp = dateFormatter.format(Date())
-            launchSystemPicker {
-                createImagesZipLauncher.launch("freeotp_images_$timestamp.zip")
-            }
-        }
+        authenticateForSensitiveTarget(SensitiveActionTarget.ExportImages)
     }
 
     internal fun showSortConfirmationDialog(order: TokenSortOrder) {
         if (!isSessionAuthenticated()) return
-        activeTransientDialog = TransientDialogState.SortConfirm(order)
+        viewModel.showTransientDialog(TransientDialogState.SortConfirm(order))
     }
 
     internal fun handleExportAction(isJson: Boolean) {
         if (!isSessionAuthenticated()) return
-        AuthenticationUtil.authenticateForSensitiveAction(this, settings, tokenCryptoManager) {
-            if (isJson || settings.authMode == AuthMode.TOKEN_ENCRYPTED) {
-                activeTransientDialog = TransientDialogState.ExportEncryptionChoice(
-                    isJson = isJson,
-                    useCurrentKey = settings.authMode == AuthMode.TOKEN_ENCRYPTED,
-                )
-            } else {
-                viewModel.clearPendingExportSetupMaterial()
-                pendingExportEncrypted = false
-                launchExportCreateFile(isJson)
-            }
-        }
+        authenticateForSensitiveTarget(
+            if (isJson) SensitiveActionTarget.ExportJson else SensitiveActionTarget.ExportKeyUri
+        )
     }
 
     private fun launchExportCreateFile(isJson: Boolean): Boolean {
-        val baseFileName = exportBaseFileName(encrypted = pendingExportEncrypted)
+        val baseFileName = exportBaseFileName(encrypted = viewModel.pendingExportEncrypted)
         val timestamp = dateFormatter.format(Date())
         val fileName = if (isJson) "${baseFileName}_$timestamp.json" else "${baseFileName}_$timestamp.txt"
         if (isJson) {
@@ -1084,243 +1059,24 @@ class MainActivity : AppCompatActivity() {
         if (uri == null) {
             if (action == DocumentAction.EXPORT_JSON || action == DocumentAction.EXPORT_KEY_URI) {
                 viewModel.clearPendingExportSetupMaterial()
-                pendingExportEncrypted = false
+                viewModel.pendingExportEncrypted = false
             }
             appSessionManager.refreshSessionState()
             return
         }
         if (!appSessionManager.refreshSessionState()) {
-            pendingDocumentResult = PendingDocumentResult(action, uri)
+            viewModel.stagePendingDocumentResult(action, uri)
             return
         }
-        handleAuthenticatedDocumentResult(action, uri)
+        viewModel.executeAuthenticatedDocumentAction(action, uri)
     }
 
     private fun processPendingDocumentResultIfAny() {
         if (!viewModel.isAuthenticated() || !tokenCryptoManager.isUnlocked()) {
             return
         }
-        val pending = pendingDocumentResult ?: return
-        pendingDocumentResult = null
-        handleAuthenticatedDocumentResult(pending.action, pending.uri)
-    }
-
-    private fun handleAuthenticatedDocumentResult(action: DocumentAction, uri: Uri) {
-        when (action) {
-            DocumentAction.EXPORT_JSON -> {
-                val shouldEncrypt = pendingExportEncrypted
-                if (shouldEncrypt && settings.authMode != AuthMode.TOKEN_ENCRYPTED) {
-                    val stagedMaterial = viewModel.consumePendingExportSetupMaterial()
-                    if (stagedMaterial == null) {
-                        activeTransientDialog = TransientDialogState.SetExportEncryptionKey(
-                            pendingTargetUri = uri,
-                        )
-                        return
-                    }
-                    pendingExportEncrypted = false
-                    lifecycleScope.launch {
-                        try {
-                            importFromUtil.exportJsonFile(
-                                uri = uri,
-                                encrypt = true,
-                                backupSetupMaterial = stagedMaterial,
-                            )
-                            showSnackbar(R.string.export_succeeded_text)
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            Log.e(TAG, "Export JSON failed", e)
-                            showSnackbar(R.string.export_failed_text)
-                        } finally {
-                            stagedMaterial.clear()
-                        }
-                    }
-                } else {
-                    viewModel.clearPendingExportSetupMaterial()
-                    val encryptWithVaultKey = settings.authMode == AuthMode.TOKEN_ENCRYPTED && shouldEncrypt
-                    pendingExportEncrypted = false
-                    lifecycleScope.launch {
-                        try {
-                            importFromUtil.exportJsonFile(uri, encrypt = encryptWithVaultKey)
-                            showSnackbar(R.string.export_succeeded_text)
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            Log.e(TAG, "Export JSON failed", e)
-                            showSnackbar(R.string.export_failed_text)
-                        }
-                    }
-                }
-            }
-
-            DocumentAction.IMPORT_JSON -> {
-                lifecycleScope.launch {
-                    try {
-                        val inspection = importFromUtil.inspectJsonFile(uri)
-                        activeTransientDialog = TransientDialogState.BackupImport(
-                            requiresPassword = inspection.requiresPassword,
-                            titleRes = R.string.import_json_file,
-                            encryptedMessageRes = R.string.import_json_encrypted_message,
-                            unencryptedMessageRes = R.string.import_json_unencrypted_message,
-                            passwordHintRes = R.string.encryption_key_hint,
-                            incorrectPasswordRes = R.string.incorrect_encryption_key,
-                            failedSnackbarRes = R.string.import_json_failed_text,
-                            logLabel = "FreeOTP+ JSON",
-                        ) { passphrase, selectedMode ->
-                            importFromUtil.importJsonFile(
-                                uri = uri,
-                                backupPassphrase = passphrase,
-                                mode = selectedMode,
-                            )
-                        }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        Log.e(TAG, "Inspect JSON failed", e)
-                        showSnackbar(R.string.import_json_failed_text)
-                    }
-                }
-            }
-
-            DocumentAction.EXPORT_KEY_URI -> {
-                val encryptExport = settings.authMode == AuthMode.TOKEN_ENCRYPTED && pendingExportEncrypted
-                lifecycleScope.launch {
-                    try {
-                        importFromUtil.exportKeyUriFile(uri, encrypt = encryptExport)
-                        showSnackbar(R.string.export_succeeded_text)
-                    } catch (e: Exception) {
-                        Log.e(TAG, "Export Key URI failed", e)
-                        showSnackbar(R.string.export_failed_text)
-                    }
-                }
-            }
-
-            DocumentAction.IMPORT_KEY_URI -> {
-                lifecycleScope.launch {
-                    try {
-                        if (importFromUtil.isKeyUriFileEncrypted(uri)) {
-                            showImportEncryptedKeyUriDialog(uri)
-                        } else {
-                            importFromUtil.importKeyUriFile(uri)
-                            Glide.get(this@MainActivity).clearMemory()
-                            viewModel.notifyTokenImagesChanged()
-                            showSnackbar(R.string.import_succeeded_text)
-                        }
-                    } catch (e: Exception) {
-                        Log.e(TAG, "Import Key uri failed", e)
-                        showSnackbar(R.string.import_key_uri_failed_text)
-                    }
-                }
-            }
-
-            DocumentAction.EXPORT_IMAGES -> {
-                lifecycleScope.launch {
-                    try {
-                        importFromUtil.exportTokenImagesZip(uri)
-                        showSnackbar(R.string.export_succeeded_text)
-                    } catch (e: Exception) {
-                        Log.e(TAG, "Export token images failed", e)
-                        showSnackbar(R.string.export_failed_text)
-                    }
-                }
-            }
-
-            DocumentAction.IMPORT_IMAGES -> {
-                lifecycleScope.launch {
-                    try {
-                        importFromUtil.importTokenImagesZip(uri)
-                        Glide.get(this@MainActivity).clearMemory()
-                        viewModel.notifyTokenImagesChanged()
-                        showSnackbar(R.string.import_succeeded_text)
-                    } catch (e: Exception) {
-                        Log.e(TAG, "Import token images failed", e)
-                        showSnackbar(R.string.import_token_images_failed_text)
-                    }
-                }
-            }
-
-            DocumentAction.IMPORT_FREEOTP_BACKUP -> {
-                lifecycleScope.launch {
-                    try {
-                        val inspection = importFromUtil.inspectFreeOtpBackup(uri)
-                        activeTransientDialog = TransientDialogState.BackupImport(
-                            requiresPassword = inspection.requiresPassword,
-                            titleRes = R.string.import_freeotp_backup_title,
-                            encryptedMessageRes = R.string.import_freeotp_backup_message,
-                            unencryptedMessageRes = R.string.import_freeotp_unencrypted_backup_message,
-                            passwordHintRes = R.string.freeotp_backup_password_hint,
-                            incorrectPasswordRes = R.string.incorrect_freeotp_backup_password,
-                            failedSnackbarRes = R.string.import_freeotp_backup_failed_text,
-                            logLabel = "FreeOTP backup",
-                        ) { passphrase, selectedMode ->
-                            importFromUtil.importFreeOtpBackup(
-                                fileUri = uri,
-                                backupPassphrase = passphrase,
-                                mode = selectedMode,
-                            )
-                        }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        Log.e(TAG, "Inspect FreeOTP backup failed", e)
-                        showSnackbar(R.string.import_freeotp_backup_failed_text)
-                    }
-                }
-            }
-
-            DocumentAction.IMPORT_AEGIS_JSON -> {
-                lifecycleScope.launch {
-                    try {
-                        val inspection = importFromUtil.inspectAegisBackup(uri)
-                        activeTransientDialog = TransientDialogState.BackupImport(
-                            requiresPassword = inspection.requiresPassword,
-                            titleRes = R.string.import_aegis_json_title,
-                            encryptedMessageRes = R.string.import_aegis_encrypted_message,
-                            unencryptedMessageRes = R.string.import_aegis_unencrypted_message,
-                            passwordHintRes = R.string.freeotp_backup_password_hint,
-                            incorrectPasswordRes = R.string.incorrect_freeotp_backup_password,
-                            failedSnackbarRes = R.string.import_aegis_failed_text,
-                            logLabel = "Aegis JSON",
-                        ) { passphrase, selectedMode ->
-                            importFromUtil.importAegisBackup(
-                                fileUri = uri,
-                                backupPassphrase = passphrase,
-                                mode = selectedMode,
-                            )
-                        }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        Log.e(TAG, "Inspect Aegis backup failed", e)
-                        showSnackbar(R.string.import_aegis_failed_text)
-                    }
-                }
-            }
-        }
-    }
-
-    private fun showImportEncryptedKeyUriDialog(uri: Uri) {
-        activeTransientDialog = TransientDialogState.VerifyKeyPrompt(
-            titleRes = R.string.import_encrypted_backup_title,
-            messageRes = R.string.import_encrypted_backup_message,
-            positiveButtonRes = R.string.import_text,
-        ) { passphrase ->
-            try {
-                importFromUtil.importKeyUriFile(uri, passphrase)
-                Glide.get(this@MainActivity).clearMemory()
-                viewModel.notifyTokenImagesChanged()
-                activeTransientDialog = null
-                showSnackbar(R.string.import_succeeded_text)
-                null
-            } catch (_: InvalidEncryptionKeyException) {
-                getString(R.string.incorrect_encryption_key)
-            } catch (e: Exception) {
-                Log.e(TAG, "Encrypted Key URI import failed", e)
-                activeTransientDialog = null
-                showSnackbar(R.string.import_key_uri_failed_text)
-                null
-            }
-        }
+        val pending = viewModel.consumePendingDocumentResult() ?: return
+        viewModel.executeAuthenticatedDocumentAction(pending.action, pending.uri)
     }
 
     internal fun selectAuthenticationMode(selectedMode: AuthMode) {
@@ -1344,11 +1100,11 @@ class MainActivity : AppCompatActivity() {
                         onSuccess = {
                             isAuthPromptInProgress = false
                             viewModel.setAuthState(MainViewModel.AuthState.AUTHENTICATED)
-                            activeTransientDialog = TransientDialogState.SetEncryptionKey
+                            viewModel.showTransientDialog(TransientDialogState.SetEncryptionKey)
                         },
                         onNoDeviceCredential = {
                             isAuthPromptInProgress = false
-                            activeTransientDialog = TransientDialogState.SetEncryptionKey
+                            viewModel.showTransientDialog(TransientDialogState.SetEncryptionKey)
                         },
                         onCancelOrError = { code, msg ->
                             isAuthPromptInProgress = false
@@ -1356,21 +1112,21 @@ class MainActivity : AppCompatActivity() {
                         },
                     )
                 } else {
-                    activeTransientDialog = TransientDialogState.SetEncryptionKey
+                    viewModel.showTransientDialog(TransientDialogState.SetEncryptionKey)
                 }
             }
 
             currentMode == AuthMode.TOKEN_ENCRYPTED -> {
                 if (targetMode == AuthMode.APP_LAUNCH && !hasAppLaunchCredential) {
-                    activeTransientDialog = TransientDialogState.ScreenLockRequired
+                    viewModel.showTransientDialog(TransientDialogState.ScreenLockRequired)
                 } else {
-                    activeTransientDialog = TransientDialogState.DisableEncryptionWarning(targetMode)
+                    viewModel.showTransientDialog(TransientDialogState.DisableEncryptionWarning(targetMode))
                 }
             }
 
             targetMode == AuthMode.APP_LAUNCH -> {
                 if (!hasAppLaunchCredential) {
-                    activeTransientDialog = TransientDialogState.ScreenLockRequired
+                    viewModel.showTransientDialog(TransientDialogState.ScreenLockRequired)
                     return
                 }
                 isAuthPromptInProgress = true
@@ -1384,7 +1140,7 @@ class MainActivity : AppCompatActivity() {
                     },
                     onNoDeviceCredential = {
                         isAuthPromptInProgress = false
-                        activeTransientDialog = TransientDialogState.ScreenLockRequired
+                        viewModel.showTransientDialog(TransientDialogState.ScreenLockRequired)
                     },
                     onCancelOrError = { code, msg ->
                         isAuthPromptInProgress = false
@@ -1456,32 +1212,10 @@ class MainActivity : AppCompatActivity() {
         showSnackbar(R.string.app_launch_auth_disabled)
     }
 
-    private suspend fun enableManualOnlyEncryption(
-        setupMaterial: TokenCryptoManager.SetupMaterial,
-    ) {
-        try {
-            appSessionManager.prepareAuthenticatedSession()
-            tokenCryptoManager.enableTokenEncryption(setupMaterial, null)
-            activeTransientDialog = null
-            settings.refreshFlows()
-            onAuthCompleted()
-            showSnackbar(R.string.token_encryption_enabled_manual_only, SnackbarDuration.Long)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed enabling token encryption", e)
-            activeTransientDialog = null
-            showSnackbar(R.string.authentication_failed)
-        } finally {
-            setupMaterial.clear()
-        }
-    }
-
-    private suspend fun completeTokenEncryptionSetup(
-        setupMaterial: TokenCryptoManager.SetupMaterial,
-    ) {
+    private fun promptBiometricVaultEncryptionWrap() {
+        if (!viewModel.hasPendingVaultBiometricSetup()) return
         if (!AuthenticationUtil.canAuthenticateStrongBiometric(this)) {
-            enableManualOnlyEncryption(setupMaterial)
+            viewModel.fallbackBiometricVaultEncryptionToManual()
             return
         }
 
@@ -1489,11 +1223,10 @@ class MainActivity : AppCompatActivity() {
             tokenCryptoManager.createBiometricEncryptCipher()
         } catch (e: Exception) {
             Log.w(TAG, "Unable to initialize biometric encryption cipher, falling back to manual key", e)
-            enableManualOnlyEncryption(setupMaterial)
+            viewModel.fallbackBiometricVaultEncryptionToManual()
             return
         }
 
-        activeTransientDialog = null
         isAuthPromptInProgress = true
         AuthenticationUtil.authenticateBiometricCrypto(
             activity = this,
@@ -1503,44 +1236,17 @@ class MainActivity : AppCompatActivity() {
             cipher = encryptCipher,
             onSuccess = { authenticatedCipher ->
                 isAuthPromptInProgress = false
-                lifecycleScope.launch {
-                    var delegatedToManualFallback = false
-                    try {
-                        val wrappedBlob = tokenCryptoManager.wrapKeyWithBiometricCipher(
-                            authenticatedCipher,
-                            setupMaterial.keyBytes,
-                        )
-                        appSessionManager.prepareAuthenticatedSession()
-                        tokenCryptoManager.enableTokenEncryption(setupMaterial, wrappedBlob)
-                        settings.enableBiometricUnlock = true
-                        settings.refreshFlows()
-                        onAuthCompleted()
-                        showSnackbar(R.string.token_encryption_enabled)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        Log.e(TAG, "Biometric key wrapping failed, falling back to manual key", e)
-                        tokenCryptoManager.cancelPendingBiometricKeySetup()
-                        delegatedToManualFallback = true
-                        enableManualOnlyEncryption(setupMaterial)
-                    } finally {
-                        if (!delegatedToManualFallback) {
-                            setupMaterial.clear()
-                        }
-                    }
-                }
+                viewModel.completeBiometricWrappedVaultEncryption(authenticatedCipher)
             },
             onFallbackToManual = { _ ->
                 isAuthPromptInProgress = false
-                tokenCryptoManager.cancelPendingBiometricKeySetup()
-                lifecycleScope.launch {
-                    enableManualOnlyEncryption(setupMaterial)
-                }
+                viewModel.fallbackBiometricVaultEncryptionToManual()
             },
             onCancel = {
                 isAuthPromptInProgress = false
-                tokenCryptoManager.cancelPendingBiometricKeySetup()
-                setupMaterial.clear()
+                if (!isChangingConfigurations) {
+                    viewModel.cancelPendingBiometricVaultEncryption()
+                }
             },
         )
     }
@@ -1562,106 +1268,59 @@ class MainActivity : AppCompatActivity() {
                 onSuccess = { authenticatedCipher ->
                     isAuthPromptInProgress = false
                     if (tokenCryptoManager.unlockWithBiometricCipher(authenticatedCipher)) {
-                        performDisableEncryption(targetMode)
+                        viewModel.performDisableEncryption(targetMode)
                     } else {
-                        showVerifyKeyToDisableDialog(targetMode)
+                        viewModel.showTransientDialog(TransientDialogState.VerifyKeyToDisableEncryption(targetMode))
                     }
                 },
                 onFallbackToManual = { _ ->
                     isAuthPromptInProgress = false
-                    showVerifyKeyToDisableDialog(targetMode)
+                    viewModel.showTransientDialog(TransientDialogState.VerifyKeyToDisableEncryption(targetMode))
                 },
                 onCancel = {
                     isAuthPromptInProgress = false
                 },
             )
         } else {
-            showVerifyKeyToDisableDialog(targetMode)
+            viewModel.showTransientDialog(TransientDialogState.VerifyKeyToDisableEncryption(targetMode))
         }
-    }
-
-    private fun showVerifyKeyToDisableDialog(targetMode: AuthMode) {
-        activeTransientDialog = TransientDialogState.VerifyKeyPrompt(
-            titleRes = R.string.verify_encryption_key_title,
-            messageRes = R.string.verify_encryption_key_message,
-            positiveButtonRes = R.string.ok_text,
-        ) { chars ->
-            if (tokenCryptoManager.unlockWithPassphrase(chars)) {
-                try {
-                    appSessionManager.prepareAuthenticatedSession()
-                    tokenCryptoManager.disableTokenEncryption(targetMode)
-                    settings.refreshFlows()
-                    activeTransientDialog = null
-                    viewModel.setAuthState(MainViewModel.AuthState.AUTHENTICATED)
-                    showSnackbar(R.string.token_encryption_disabled)
-                    null
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Log.e(TAG, "Failed disabling token encryption", e)
-                    getString(R.string.authentication_failed)
-                }
-            } else {
-                getString(R.string.incorrect_encryption_key)
-            }
-        }
-    }
-
-    private fun performDisableEncryption(targetMode: AuthMode) {
-        lifecycleScope.launch {
-            try {
-                appSessionManager.prepareAuthenticatedSession()
-                tokenCryptoManager.disableTokenEncryption(targetMode)
-                settings.refreshFlows()
-                viewModel.setAuthState(MainViewModel.AuthState.AUTHENTICATED)
-                showSnackbar(R.string.token_encryption_disabled)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed disabling token encryption", e)
-                showSnackbar(R.string.authentication_failed)
-            }
-        }
-    }
-
-    private fun dismissAuthDialog() {
-        activeAuthGateDialog = AuthGateDialogState.None
     }
 
     private fun verifyAuthentication() {
         if (isFinishing || isDestroyed) {
             return
         }
+        val activeAuthGate = viewModel.activeAuthGateDialogFlow.value
         val currentMode = tokenCryptoManager.getAuthMode()
         if (currentMode == AuthMode.APP_LAUNCH) {
             val hasAppLaunchCredential = AuthenticationUtil.appLaunchAuthCallbackOverride != null ||
                 AuthenticationUtil.hasScreenLock(this)
             if (!hasAppLaunchCredential) {
-                pendingAppLaunchRetryDialog = false
-                pendingAppLaunchRetryMessage = null
-                if (activeAuthGateDialog is AuthGateDialogState.AppLaunchRetry) {
-                    dismissAuthDialog()
+                viewModel.pendingAppLaunchRetryDialog = false
+                viewModel.pendingAppLaunchRetryMessage = null
+                if (activeAuthGate is AuthGateDialogState.AppLaunchRetry) {
+                    viewModel.dismissAuthGateDialog()
                 }
             } else {
-                if (activeAuthGateDialog is AuthGateDialogState.AppLaunchNoScreenLock) {
-                    dismissAuthDialog()
+                if (activeAuthGate is AuthGateDialogState.AppLaunchNoScreenLock) {
+                    viewModel.dismissAuthGateDialog()
                 }
-                if (pendingAppLaunchRetryDialog &&
+                if (viewModel.pendingAppLaunchRetryDialog &&
                     lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
                 ) {
-                    val msg = pendingAppLaunchRetryMessage
-                    pendingAppLaunchRetryDialog = false
-                    pendingAppLaunchRetryMessage = null
-                    activeAuthGateDialog = AuthGateDialogState.AppLaunchRetry(msg)
+                    val msg = viewModel.pendingAppLaunchRetryMessage
+                    viewModel.pendingAppLaunchRetryDialog = false
+                    viewModel.pendingAppLaunchRetryMessage = null
+                    viewModel.showAuthGateDialog(AuthGateDialogState.AppLaunchRetry(msg))
                     return
                 }
             }
         } else {
-            pendingAppLaunchRetryDialog = false
-            pendingAppLaunchRetryMessage = null
+            viewModel.pendingAppLaunchRetryDialog = false
+            viewModel.pendingAppLaunchRetryMessage = null
         }
 
-        if (isAuthPromptInProgress || activeAuthGateDialog != AuthGateDialogState.None) {
+        if (isAuthPromptInProgress || viewModel.activeAuthGateDialogFlow.value != AuthGateDialogState.None) {
             return
         }
 
@@ -1680,11 +1339,11 @@ class MainActivity : AppCompatActivity() {
                     },
                     onNoDeviceCredential = {
                         isAuthPromptInProgress = false
-                        activeAuthGateDialog = AuthGateDialogState.AppLaunchNoScreenLock
+                        viewModel.showAuthGateDialog(AuthGateDialogState.AppLaunchNoScreenLock)
                     },
                     onCancelOrError = { errorCode, errString ->
                         isAuthPromptInProgress = false
-                        if (isSessionAuthenticated()) {
+                        if (isSessionAuthenticated() || isChangingConfigurations) {
                             return@authenticateAppLaunch
                         }
                         val message = errString?.takeIf {
@@ -1694,11 +1353,11 @@ class MainActivity : AppCompatActivity() {
                                 it.isNotBlank()
                         }?.toString()
                         if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
-                            pendingAppLaunchRetryDialog = true
-                            pendingAppLaunchRetryMessage = message
+                            viewModel.pendingAppLaunchRetryDialog = true
+                            viewModel.pendingAppLaunchRetryMessage = message
                             return@authenticateAppLaunch
                         }
-                        activeAuthGateDialog = AuthGateDialogState.AppLaunchRetry(message)
+                        viewModel.showAuthGateDialog(AuthGateDialogState.AppLaunchRetry(message))
                     },
                 )
             }
@@ -1736,7 +1395,9 @@ class MainActivity : AppCompatActivity() {
                 },
                 onCancel = {
                     isAuthPromptInProgress = false
-                    finish()
+                    if (!isChangingConfigurations) {
+                        finish()
+                    }
                 },
             )
         } else {
@@ -1763,13 +1424,15 @@ class MainActivity : AppCompatActivity() {
             R.string.enter_encryption_key_to_unlock_message
         }
 
-        activeAuthGateDialog = AuthGateDialogState.ManualKeyUnlock(
-            isLaunchGate = isLaunchGate,
-            biometricInvalidated = biometricInvalidated,
-            canOfferBiometric = canOfferBiometric,
-            initialBiometricChecked = settings.enableBiometricUnlock,
-            biometricCheckboxLabelRes = biometricLabelRes,
-            messageRes = messageRes,
+        viewModel.showAuthGateDialog(
+            AuthGateDialogState.ManualKeyUnlock(
+                isLaunchGate = isLaunchGate,
+                biometricInvalidated = biometricInvalidated,
+                canOfferBiometric = canOfferBiometric,
+                initialBiometricChecked = settings.enableBiometricUnlock,
+                biometricCheckboxLabelRes = biometricLabelRes,
+                messageRes = messageRes,
+            )
         )
     }
 
@@ -1779,6 +1442,7 @@ class MainActivity : AppCompatActivity() {
         } catch (e: Exception) {
             Log.w(TAG, "Unable to create biometric cipher during re-enable", e)
             tokenCryptoManager.cancelPendingBiometricKeySetup()
+            viewModel.clearPendingBiometricReenableFlag()
             onAuthCompleted()
             return
         }
@@ -1808,27 +1472,25 @@ class MainActivity : AppCompatActivity() {
             },
             onCancel = {
                 isAuthPromptInProgress = false
-                tokenCryptoManager.cancelPendingBiometricKeySetup()
-                onAuthCompleted()
+                if (!isChangingConfigurations) {
+                    tokenCryptoManager.cancelPendingBiometricKeySetup()
+                    onAuthCompleted()
+                }
             },
         )
     }
 
     private fun onAuthCompleted() {
-        pendingAppLaunchRetryDialog = false
-        pendingAppLaunchRetryMessage = null
-        settings.refreshFlows()
-        viewModel.setAuthState(MainViewModel.AuthState.AUTHENTICATED)
+        viewModel.completeSessionAuthentication()
         processPendingDeepLinkIfAny()
         processPendingDocumentResultIfAny()
     }
 
     companion object {
         private val TAG = MainActivity::class.java.simpleName
+        private const val MAX_DEEP_LINK_URI_LENGTH = 4096
         const val SCREENSHOT_MODE_EXTRA = "screenshot_mode"
         const val SHARE_FROM_PACKAGE_NAME_INTENT_EXTRA = "shareFromPackageName"
-        private const val STATE_PENDING_EXPORT_ENCRYPTED = "pending_export_encrypted"
-        private const val STATE_PENDING_DEEP_LINK_URI = "pending_deep_link_uri"
         private const val EXTRA_DEEP_LINK_HANDLED = "org.fedorahosted.freeotp.EXTRA_DEEP_LINK_HANDLED"
 
         internal fun exportBaseFileName(encrypted: Boolean): String {

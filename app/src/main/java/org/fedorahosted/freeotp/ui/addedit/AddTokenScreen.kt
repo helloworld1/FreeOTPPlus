@@ -92,17 +92,39 @@ fun AddTokenScreen(
     onTokenAdded: (Long, OtpToken) -> Unit = { _, _ -> },
 ) {
     val context = LocalContext.current
+    val currentOnNavigateBack by androidx.compose.runtime.rememberUpdatedState(onNavigateBack)
+    val currentOnVaultLocked by androidx.compose.runtime.rememberUpdatedState(onVaultLocked)
+    val currentOnShowSnackbar by androidx.compose.runtime.rememberUpdatedState(onShowSnackbar)
+    val currentOnTokenAdded by androidx.compose.runtime.rememberUpdatedState(onTokenAdded)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var showSourceChooser by rememberSaveable { mutableStateOf(false) }
     var showBuiltInPicker by rememberSaveable { mutableStateOf(false) }
+
+    androidx.compose.runtime.LaunchedEffect(viewModel) {
+        viewModel.events.collect { event ->
+            when (event) {
+                is AddTokenEvent.SubmitCompleted -> {
+                    when (val result = event.result) {
+                        is AddTokenSubmitResult.Success -> {
+                            currentOnTokenAdded(result.insertedTokenId, result.addedToken)
+                            currentOnNavigateBack()
+                        }
+                        AddTokenSubmitResult.VaultLocked -> currentOnVaultLocked()
+                        is AddTokenSubmitResult.Error -> currentOnShowSnackbar(result.messageRes)
+                    }
+                }
+                AddTokenEvent.ImagePickFailed -> {
+                    Toast.makeText(context, R.string.fail_to_add_image, Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
 
     val pickDeviceImageLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent(),
     ) { uri ->
         if (uri != null) {
-            viewModel.savePickedDeviceImage(uri) {
-                Toast.makeText(context, R.string.fail_to_add_image, Toast.LENGTH_SHORT).show()
-            }
+            viewModel.savePickedDeviceImage(uri)
         }
     }
 
@@ -122,16 +144,7 @@ fun AddTokenScreen(
         onAvatarClick = { showSourceChooser = true },
         onCancel = onNavigateBack,
         onSubmit = {
-            viewModel.submitNewToken { result ->
-                when (result) {
-                    is AddTokenSubmitResult.Success -> {
-                        onTokenAdded(result.insertedTokenId, result.addedToken)
-                        onNavigateBack()
-                    }
-                    AddTokenSubmitResult.VaultLocked -> onVaultLocked()
-                    is AddTokenSubmitResult.Error -> onShowSnackbar(result.messageRes)
-                }
-            }
+            viewModel.submitNewToken()
         },
         modifier = modifier,
     )

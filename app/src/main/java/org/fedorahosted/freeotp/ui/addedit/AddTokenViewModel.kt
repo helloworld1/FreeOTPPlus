@@ -2,18 +2,25 @@ package org.fedorahosted.freeotp.ui.addedit
 
 import android.content.Context
 import android.net.Uri
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import org.fedorahosted.freeotp.data.util.Base32String
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.fedorahosted.freeotp.R
 import org.fedorahosted.freeotp.data.OtpToken
 import org.fedorahosted.freeotp.data.OtpTokenDatabase
@@ -60,34 +67,96 @@ sealed interface AddTokenSubmitResult {
     data class Error(val messageRes: Int) : AddTokenSubmitResult
 }
 
+sealed interface AddTokenEvent {
+    data class SubmitCompleted(val result: AddTokenSubmitResult) : AddTokenEvent
+    data object ImagePickFailed : AddTokenEvent
+}
+
 @HiltViewModel
 class AddTokenViewModel @Inject constructor(
+    private val savedStateHandle: SavedStateHandle,
     private val otpTokenDatabase: OtpTokenDatabase,
     private val tokenCryptoManager: TokenCryptoManager,
     private val imageUtil: ImageUtil,
     @param:ApplicationContext private val appContext: Context,
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(AddTokenUiState())
+    // Security invariant: `secret` is intentionally excluded from SavedStateHandle / Bundle IPC
+    private val _uiState = MutableStateFlow(
+        AddTokenUiState(
+            issuer = savedStateHandle[KEY_DRAFT_ISSUER] ?: "",
+            label = savedStateHandle[KEY_DRAFT_LABEL] ?: "",
+            tokenType = savedStateHandle.get<String>(KEY_DRAFT_TOKEN_TYPE)
+                ?.let { raw -> runCatching { OtpTokenType.valueOf(raw) }.getOrNull() }
+                ?: OtpTokenType.TOTP,
+            digits = savedStateHandle[KEY_DRAFT_DIGITS] ?: 6,
+            algorithm = savedStateHandle[KEY_DRAFT_ALGORITHM] ?: "SHA1",
+            interval = savedStateHandle[KEY_DRAFT_INTERVAL] ?: "30",
+            counter = savedStateHandle[KEY_DRAFT_COUNTER] ?: "0",
+            selectedImagePath = TokenImageBackupUtil.resolveSafeTokenImagePath(
+                savedStateHandle[KEY_DRAFT_IMAGE_PATH],
+                appContext.filesDir,
+            ),
+            selectedCategories = CategoryUtil.normalizeCategories(
+                savedStateHandle.get<ArrayList<String>>(KEY_DRAFT_CATEGORIES)
+            ),
+        )
+    )
     val uiState: StateFlow<AddTokenUiState> = _uiState.asStateFlow()
+
+    private val _events = Channel<AddTokenEvent>(Channel.BUFFERED)
+    val events: Flow<AddTokenEvent> = _events.receiveAsFlow()
 
     init {
         viewModelScope.launch {
             val dbCategories = otpTokenDatabase.otpTokenDao().getAllCategories().first()
             _uiState.update { state ->
-                val merged = CategoryUtil.normalizeCategories(dbCategories + state.knownCategories)
-                    .sortedWith(String.CASE_INSENSITIVE_ORDER)
+                val merged = CategoryUtil.normalizeCategories(
+                    dbCategories + state.knownCategories + state.selectedCategories
+                ).sortedWith(String.CASE_INSENSITIVE_ORDER)
                 state.copy(knownCategories = merged)
             }
         }
     }
 
+    private fun persistNonSecretDraft(state: AddTokenUiState) {
+        savedStateHandle[KEY_DRAFT_ISSUER] = state.issuer
+        savedStateHandle[KEY_DRAFT_LABEL] = state.label
+        savedStateHandle[KEY_DRAFT_TOKEN_TYPE] = state.tokenType.name
+        savedStateHandle[KEY_DRAFT_DIGITS] = state.digits
+        savedStateHandle[KEY_DRAFT_ALGORITHM] = state.algorithm
+        savedStateHandle[KEY_DRAFT_INTERVAL] = state.interval
+        savedStateHandle[KEY_DRAFT_COUNTER] = state.counter
+        savedStateHandle[KEY_DRAFT_IMAGE_PATH] = state.selectedImagePath
+        savedStateHandle[KEY_DRAFT_CATEGORIES] = ArrayList(state.selectedCategories)
+    }
+
+    private fun clearNonSecretDraft() {
+        savedStateHandle.remove<String>(KEY_DRAFT_ISSUER)
+        savedStateHandle.remove<String>(KEY_DRAFT_LABEL)
+        savedStateHandle.remove<String>(KEY_DRAFT_TOKEN_TYPE)
+        savedStateHandle.remove<Int>(KEY_DRAFT_DIGITS)
+        savedStateHandle.remove<String>(KEY_DRAFT_ALGORITHM)
+        savedStateHandle.remove<String>(KEY_DRAFT_INTERVAL)
+        savedStateHandle.remove<String>(KEY_DRAFT_COUNTER)
+        savedStateHandle.remove<String>(KEY_DRAFT_IMAGE_PATH)
+        savedStateHandle.remove<ArrayList<String>>(KEY_DRAFT_CATEGORIES)
+    }
+
     fun updateIssuer(value: String) {
-        _uiState.update { it.copy(issuer = value) }
+        _uiState.update {
+            val next = it.copy(issuer = value)
+            persistNonSecretDraft(next)
+            next
+        }
     }
 
     fun updateLabel(value: String) {
-        _uiState.update { it.copy(label = value) }
+        _uiState.update {
+            val next = it.copy(label = value)
+            persistNonSecretDraft(next)
+            next
+        }
     }
 
     fun updateSecret(rawValue: String) {
@@ -101,23 +170,43 @@ class AddTokenViewModel @Inject constructor(
     }
 
     fun updateTokenType(type: OtpTokenType) {
-        _uiState.update { it.copy(tokenType = type) }
+        _uiState.update {
+            val next = it.copy(tokenType = type)
+            persistNonSecretDraft(next)
+            next
+        }
     }
 
     fun updateDigits(digits: Int) {
-        _uiState.update { it.copy(digits = digits) }
+        _uiState.update {
+            val next = it.copy(digits = digits)
+            persistNonSecretDraft(next)
+            next
+        }
     }
 
     fun updateAlgorithm(algorithm: String) {
-        _uiState.update { it.copy(algorithm = algorithm) }
+        _uiState.update {
+            val next = it.copy(algorithm = algorithm)
+            persistNonSecretDraft(next)
+            next
+        }
     }
 
     fun updateInterval(value: String) {
-        _uiState.update { it.copy(interval = value.filter { ch -> ch.isDigit() }) }
+        _uiState.update {
+            val next = it.copy(interval = value.filter { ch -> ch.isDigit() })
+            persistNonSecretDraft(next)
+            next
+        }
     }
 
     fun updateCounter(value: String) {
-        _uiState.update { it.copy(counter = value.filter { ch -> ch.isDigit() }) }
+        _uiState.update {
+            val next = it.copy(counter = value.filter { ch -> ch.isDigit() })
+            persistNonSecretDraft(next)
+            next
+        }
     }
 
     fun selectBuiltInIcon(iconName: String) {
@@ -125,10 +214,14 @@ class AddTokenViewModel @Inject constructor(
             TokenImageBackupUtil.toBuiltInImagePath(iconName),
             appContext.filesDir,
         )
-        _uiState.update { it.copy(selectedImagePath = safePath) }
+        _uiState.update {
+            val next = it.copy(selectedImagePath = safePath)
+            persistNonSecretDraft(next)
+            next
+        }
     }
 
-    fun savePickedDeviceImage(sourceUri: Uri, onError: () -> Unit) {
+    fun savePickedDeviceImage(sourceUri: Uri, onError: (() -> Unit)? = null) {
         viewModelScope.launch {
             try {
                 val savedUri = imageUtil.saveImageUriToFile(sourceUri)
@@ -136,9 +229,17 @@ class AddTokenViewModel @Inject constructor(
                     savedUri.toString(),
                     appContext.filesDir,
                 )
-                _uiState.update { it.copy(selectedImagePath = safePath) }
+                _uiState.update {
+                    val next = it.copy(selectedImagePath = safePath)
+                    persistNonSecretDraft(next)
+                    next
+                }
             } catch (_: Exception) {
-                onError()
+                if (onError != null) {
+                    onError()
+                } else {
+                    _events.trySend(AddTokenEvent.ImagePickFailed)
+                }
             }
         }
     }
@@ -151,7 +252,9 @@ class AddTokenViewModel @Inject constructor(
             } else {
                 state.selectedCategories + category
             }
-            state.copy(selectedCategories = nextSelected)
+            val next = state.copy(selectedCategories = nextSelected)
+            persistNonSecretDraft(next)
+            next
         }
     }
 
@@ -171,14 +274,16 @@ class AddTokenViewModel @Inject constructor(
             } else {
                 state.selectedCategories + canonical
             }
-            state.copy(
+            val next = state.copy(
                 knownCategories = nextKnown,
                 selectedCategories = nextSelected,
             )
+            persistNonSecretDraft(next)
+            next
         }
     }
 
-    fun submitNewToken(onResult: (AddTokenSubmitResult) -> Unit) {
+    fun submitNewToken(onResult: ((AddTokenSubmitResult) -> Unit)? = null) {
         val current = _uiState.value
         if (!current.isValid) return
         val interval = current.interval.toIntOrNull() ?: return
@@ -189,42 +294,70 @@ class AddTokenViewModel @Inject constructor(
             0L
         }
 
+        val dispatchResult = { result: AddTokenSubmitResult ->
+            if (onResult != null) {
+                onResult(result)
+            } else {
+                _events.trySend(AddTokenEvent.SubmitCompleted(result))
+            }
+        }
+
         _uiState.update { it.copy(isSubmitting = true) }
         viewModelScope.launch {
             try {
-                val token = OtpTokenFactory.create(
-                    type = current.tokenType,
-                    issuer = current.issuer,
-                    label = current.label,
-                    secret = current.secret,
-                    algorithm = current.algorithm.ifBlank { "SHA1" },
-                    digits = current.digits,
-                    period = interval,
-                    initialCounter = initialCounter,
-                    imagePath = current.selectedImagePath,
-                    categories = current.selectedCategories,
-                )
-                val insertedId = otpTokenDatabase.otpTokenDao().insertAtTop(
-                    tokenCryptoManager.encryptTokenForStorage(token)
-                )
-                onResult(AddTokenSubmitResult.Success(insertedId, token))
+                val (insertedId, token) = withContext(Dispatchers.IO + NonCancellable) {
+                    val created = OtpTokenFactory.create(
+                        type = current.tokenType,
+                        issuer = current.issuer,
+                        label = current.label,
+                        secret = current.secret,
+                        algorithm = current.algorithm.ifBlank { "SHA1" },
+                        digits = current.digits,
+                        period = interval,
+                        initialCounter = initialCounter,
+                        imagePath = current.selectedImagePath,
+                        categories = current.selectedCategories,
+                    )
+                    val id = otpTokenDatabase.otpTokenDao().insertAtTop(
+                        tokenCryptoManager.encryptTokenForStorage(created)
+                    )
+                    id to created
+                }
+                clearNonSecretDraft()
+                _uiState.update { it.copy(secret = "") }
+                dispatchResult(AddTokenSubmitResult.Success(insertedId, token))
             } catch (e: CancellationException) {
                 throw e
             } catch (_: IllegalStateException) {
                 _uiState.update { it.copy(isSubmitting = false) }
                 if (!tokenCryptoManager.isUnlocked()) {
-                    onResult(AddTokenSubmitResult.VaultLocked)
+                    dispatchResult(AddTokenSubmitResult.VaultLocked)
                 } else {
-                    onResult(AddTokenSubmitResult.Error(R.string.invalid_token))
+                    dispatchResult(AddTokenSubmitResult.Error(R.string.invalid_token))
                 }
             } catch (_: Exception) {
                 _uiState.update { it.copy(isSubmitting = false) }
-                onResult(AddTokenSubmitResult.Error(R.string.invalid_token_uri_received))
+                dispatchResult(AddTokenSubmitResult.Error(R.string.invalid_token_uri_received))
             }
         }
     }
 
+    override fun onCleared() {
+        _uiState.update { it.copy(secret = "") }
+        super.onCleared()
+    }
+
     companion object {
+        private const val KEY_DRAFT_ISSUER = "add_draft_issuer"
+        private const val KEY_DRAFT_LABEL = "add_draft_label"
+        private const val KEY_DRAFT_TOKEN_TYPE = "add_draft_token_type"
+        private const val KEY_DRAFT_DIGITS = "add_draft_digits"
+        private const val KEY_DRAFT_ALGORITHM = "add_draft_algorithm"
+        private const val KEY_DRAFT_INTERVAL = "add_draft_interval"
+        private const val KEY_DRAFT_COUNTER = "add_draft_counter"
+        private const val KEY_DRAFT_IMAGE_PATH = "add_draft_image_path"
+        private const val KEY_DRAFT_CATEGORIES = "add_draft_categories"
+
         private val SECURE_RANDOM = SecureRandom()
         internal const val DEFAULT_SECRET_BYTES = 20 // 160 bits (32 Base32 chars) for SHA1 / MD5
         internal const val SHA256_SECRET_BYTES = 32 // 256 bits (52 Base32 chars) for SHA256

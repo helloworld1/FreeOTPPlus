@@ -40,6 +40,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.fedorahosted.freeotp.R
 import org.fedorahosted.freeotp.data.util.CryptoEngine
+import org.fedorahosted.freeotp.ui.components.PassphraseDraftSlot
 import org.fedorahosted.freeotp.ui.components.SecureDialogWindowEffect
 import org.fedorahosted.freeotp.ui.components.SecurePassphraseField
 import org.fedorahosted.freeotp.ui.components.UiTestTags
@@ -52,42 +53,63 @@ fun SetEncryptionKeyDialog(
     @StringRes messageRes: Int = R.string.set_encryption_key_message,
     @StringRes positiveButtonRes: Int = R.string.ok_text,
     onDismiss: () -> Unit,
-    onSubmitValidKey: suspend (passphrase: CharArray) -> Unit,
+    keyDraftSlot: PassphraseDraftSlot? = null,
+    confirmDraftSlot: PassphraseDraftSlot? = null,
+    externalKeyError: String? = null,
+    externalConfirmError: String? = null,
+    externalIsSubmitting: Boolean = false,
+    onClearKeyError: () -> Unit = {},
+    onClearConfirmError: () -> Unit = {},
+    onSubmitKeyInViewModel: ((passphrase: CharArray, confirm: CharArray) -> Boolean)? = null,
+    onSubmitValidKey: suspend (passphrase: CharArray) -> Unit = {},
 ) {
     val coroutineScope = rememberCoroutineScope()
-    val keyController = rememberSecurePassphraseController()
-    val confirmController = rememberSecurePassphraseController()
+    val keyController = rememberSecurePassphraseController(keyDraftSlot)
+    val confirmController = rememberSecurePassphraseController(confirmDraftSlot)
     val tooShortMessage = stringResource(R.string.encryption_key_too_short, CryptoEngine.MIN_KEY_LENGTH)
     val keysDoNotMatchMessage = stringResource(R.string.encryption_keys_do_not_match)
-    var keyError by remember { mutableStateOf<String?>(null) }
-    var confirmError by remember { mutableStateOf<String?>(null) }
-    var isSubmitting by remember { mutableStateOf(false) }
+    var localKeyError by remember { mutableStateOf<String?>(null) }
+    var localConfirmError by remember { mutableStateOf<String?>(null) }
+    var localIsSubmitting by remember { mutableStateOf(false) }
+
+    val activeKeyError = externalKeyError ?: localKeyError
+    val activeConfirmError = externalConfirmError ?: localConfirmError
+    val activeIsSubmitting = externalIsSubmitting || localIsSubmitting
 
     val triggerSubmit = {
-        if (!isSubmitting) {
+        if (!activeIsSubmitting) {
             val passphraseChars = keyController.extractCharArray()
             val confirmChars = confirmController.extractCharArray()
             var handedOff = false
             try {
-                when {
-                    passphraseChars.size < CryptoEngine.MIN_KEY_LENGTH -> {
-                        keyError = tooShortMessage
-                    }
-                    !passphraseChars.contentEquals(confirmChars) -> {
-                        confirmError = keysDoNotMatchMessage
-                    }
-                    else -> {
-                        isSubmitting = true
+                if (onSubmitKeyInViewModel != null) {
+                    val accepted = onSubmitKeyInViewModel(passphraseChars, confirmChars)
+                    if (accepted) {
+                        handedOff = true
                         keyController.scrubAndCancelAutofill()
                         confirmController.scrubAndCancelAutofill()
-                        handedOff = true
-                        coroutineScope.launch(Dispatchers.Main.immediate) {
-                            try {
-                                onSubmitValidKey(passphraseChars)
-                            } catch (e: CancellationException) {
-                                throw e
-                            } finally {
-                                passphraseChars.fill('\u0000')
+                    }
+                } else {
+                    when {
+                        passphraseChars.size < CryptoEngine.MIN_KEY_LENGTH -> {
+                            localKeyError = tooShortMessage
+                        }
+                        !passphraseChars.contentEquals(confirmChars) -> {
+                            localConfirmError = keysDoNotMatchMessage
+                        }
+                        else -> {
+                            localIsSubmitting = true
+                            keyController.scrubAndCancelAutofill()
+                            confirmController.scrubAndCancelAutofill()
+                            handedOff = true
+                            coroutineScope.launch(Dispatchers.Main.immediate) {
+                                try {
+                                    onSubmitValidKey(passphraseChars)
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } finally {
+                                    passphraseChars.fill('\u0000')
+                                }
                             }
                         }
                     }
@@ -102,10 +124,16 @@ fun SetEncryptionKeyDialog(
     }
 
     AlertDialog(
-        onDismissRequest = { if (!isSubmitting) onDismiss() },
+        onDismissRequest = {
+            if (!activeIsSubmitting) {
+                keyController.scrubAndCancelAutofill()
+                confirmController.scrubAndCancelAutofill()
+                onDismiss()
+            }
+        },
         properties = rememberSecureDialogProperties(
-            dismissOnBackPress = !isSubmitting,
-            dismissOnClickOutside = !isSubmitting,
+            dismissOnBackPress = !activeIsSubmitting,
+            dismissOnClickOutside = !activeIsSubmitting,
         ),
         title = {
             SecureDialogWindowEffect()
@@ -128,12 +156,18 @@ fun SetEncryptionKeyDialog(
                 SecurePassphraseField(
                     controller = keyController,
                     hint = stringResource(R.string.encryption_key_hint),
-                    errorMessage = keyError,
+                    errorMessage = activeKeyError,
                     errorTestTag = UiTestTags.SECURE_KEY_ERROR,
                     imeAction = EditorInfo.IME_ACTION_NEXT,
-                    enabled = !isSubmitting,
+                    enabled = !activeIsSubmitting,
                     testTag = UiTestTags.SECURE_KEY_INPUT,
-                    onTextChanged = { keyError = null },
+                    onTextChanged = {
+                        localKeyError = null
+                        onClearKeyError()
+                    },
+                    onImeAction = {
+                        confirmController.editText?.requestFocus()
+                    },
                 )
 
                 Spacer(modifier = Modifier.height(12.dp))
@@ -141,12 +175,15 @@ fun SetEncryptionKeyDialog(
                 SecurePassphraseField(
                     controller = confirmController,
                     hint = stringResource(R.string.confirm_encryption_key_hint),
-                    errorMessage = confirmError,
+                    errorMessage = activeConfirmError,
                     errorTestTag = UiTestTags.SECURE_CONFIRM_KEY_ERROR,
                     imeAction = EditorInfo.IME_ACTION_DONE,
-                    enabled = !isSubmitting,
+                    enabled = !activeIsSubmitting,
                     testTag = UiTestTags.SECURE_CONFIRM_KEY_INPUT,
-                    onTextChanged = { confirmError = null },
+                    onTextChanged = {
+                        localConfirmError = null
+                        onClearConfirmError()
+                    },
                     onImeAction = triggerSubmit,
                 )
             }
@@ -154,7 +191,7 @@ fun SetEncryptionKeyDialog(
         confirmButton = {
             TextButton(
                 onClick = triggerSubmit,
-                enabled = !isSubmitting,
+                enabled = !activeIsSubmitting,
                 modifier = Modifier.testTag(UiTestTags.DIALOG_POSITIVE_BUTTON),
             ) {
                 Text(text = stringResource(positiveButtonRes))
@@ -162,8 +199,12 @@ fun SetEncryptionKeyDialog(
         },
         dismissButton = {
             TextButton(
-                onClick = onDismiss,
-                enabled = !isSubmitting,
+                onClick = {
+                    keyController.scrubAndCancelAutofill()
+                    confirmController.scrubAndCancelAutofill()
+                    onDismiss()
+                },
+                enabled = !activeIsSubmitting,
                 modifier = Modifier.testTag(UiTestTags.DIALOG_NEGATIVE_BUTTON),
             ) {
                 Text(text = stringResource(R.string.cancel_text))
@@ -180,28 +221,44 @@ fun ManualKeyPromptDialog(
     cancelable: Boolean = true,
     @StringRes biometricCheckboxLabelRes: Int? = null,
     initialBiometricChecked: Boolean = true,
+    keyDraftSlot: PassphraseDraftSlot? = null,
+    externalErrorMessage: String? = null,
+    externalIsSubmitting: Boolean = false,
+    biometricCheckedState: Boolean? = null,
+    onBiometricCheckedChange: ((Boolean) -> Unit)? = null,
+    onClearError: () -> Unit = {},
+    onSubmitInViewModel: ((passphrase: CharArray, biometricChecked: Boolean, onAcceptedAndDone: () -> Unit) -> Boolean)? = null,
     onCancel: () -> Unit,
-    onSubmit: suspend (passphrase: CharArray, biometricChecked: Boolean) -> String?,
+    onSubmit: suspend (passphrase: CharArray, biometricChecked: Boolean) -> String? = { _, _ -> null },
 ) {
     val coroutineScope = rememberCoroutineScope()
-    val keyController = rememberSecurePassphraseController()
+    val keyController = rememberSecurePassphraseController(keyDraftSlot)
     val incorrectKeyMessage = stringResource(R.string.incorrect_encryption_key)
-    var biometricChecked by rememberSaveable(biometricCheckboxLabelRes, initialBiometricChecked) {
+    var localBiometricChecked by rememberSaveable(biometricCheckboxLabelRes, initialBiometricChecked) {
         mutableStateOf(initialBiometricChecked)
     }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
-    var isSubmitting by remember { mutableStateOf(false) }
+    var localErrorMessage by remember { mutableStateOf<String?>(null) }
+    var localIsSubmitting by remember { mutableStateOf(false) }
+
+    val activeBiometricChecked = biometricCheckedState ?: localBiometricChecked
+    val activeErrorMessage = externalErrorMessage ?: localErrorMessage
+    val activeIsSubmitting = externalIsSubmitting || localIsSubmitting
 
     val triggerSubmit = {
-        if (!isSubmitting) {
+        if (!activeIsSubmitting) {
             val chars = keyController.extractCharArray()
             var handedOff = false
             try {
-                if (chars.isEmpty()) {
-                    errorMessage = incorrectKeyMessage
+                if (onSubmitInViewModel != null) {
+                    val useBiometric = biometricCheckboxLabelRes != null && activeBiometricChecked
+                    handedOff = onSubmitInViewModel(chars, useBiometric) {
+                        keyController.scrubAndCancelAutofill()
+                    }
+                } else if (chars.isEmpty()) {
+                    localErrorMessage = incorrectKeyMessage
                 } else {
-                    isSubmitting = true
-                    val useBiometric = biometricCheckboxLabelRes != null && biometricChecked
+                    localIsSubmitting = true
+                    val useBiometric = biometricCheckboxLabelRes != null && activeBiometricChecked
                     handedOff = true
                     coroutineScope.launch(Dispatchers.Main.immediate) {
                         val inlineError = try {
@@ -212,8 +269,8 @@ fun ManualKeyPromptDialog(
                             chars.fill('\u0000')
                         }
                         if (inlineError != null) {
-                            isSubmitting = false
-                            errorMessage = inlineError
+                            localIsSubmitting = false
+                            localErrorMessage = inlineError
                         } else {
                             keyController.scrubAndCancelAutofill()
                         }
@@ -229,13 +286,14 @@ fun ManualKeyPromptDialog(
 
     AlertDialog(
         onDismissRequest = {
-            if (cancelable && !isSubmitting) {
+            if (cancelable && !activeIsSubmitting) {
+                keyController.scrubAndCancelAutofill()
                 onCancel()
             }
         },
         properties = rememberSecureDialogProperties(
-            dismissOnBackPress = cancelable && !isSubmitting,
-            dismissOnClickOutside = cancelable && !isSubmitting,
+            dismissOnBackPress = cancelable && !activeIsSubmitting,
+            dismissOnClickOutside = cancelable && !activeIsSubmitting,
         ),
         title = {
             SecureDialogWindowEffect()
@@ -258,11 +316,14 @@ fun ManualKeyPromptDialog(
                 SecurePassphraseField(
                     controller = keyController,
                     hint = stringResource(R.string.encryption_key_hint),
-                    errorMessage = errorMessage,
+                    errorMessage = activeErrorMessage,
                     imeAction = EditorInfo.IME_ACTION_DONE,
-                    enabled = !isSubmitting,
+                    enabled = !activeIsSubmitting,
                     testTag = UiTestTags.SECURE_KEY_INPUT,
-                    onTextChanged = { errorMessage = null },
+                    onTextChanged = {
+                        localErrorMessage = null
+                        onClearError()
+                    },
                     onImeAction = triggerSubmit,
                 )
 
@@ -273,19 +334,22 @@ fun ManualKeyPromptDialog(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
                             .toggleable(
-                                value = biometricChecked,
-                                enabled = !isSubmitting,
+                                value = activeBiometricChecked,
+                                enabled = !activeIsSubmitting,
                                 role = Role.Checkbox,
-                                onValueChange = { biometricChecked = it },
+                                onValueChange = {
+                                    localBiometricChecked = it
+                                    onBiometricCheckedChange?.invoke(it)
+                                },
                             )
                             .padding(vertical = 8.dp, horizontal = 4.dp)
                             .testTag(UiTestTags.ENABLE_BIOMETRIC_CHECKBOX),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Checkbox(
-                            checked = biometricChecked,
+                            checked = activeBiometricChecked,
                             onCheckedChange = null,
-                            enabled = !isSubmitting,
+                            enabled = !activeIsSubmitting,
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
@@ -300,7 +364,7 @@ fun ManualKeyPromptDialog(
         confirmButton = {
             TextButton(
                 onClick = triggerSubmit,
-                enabled = !isSubmitting,
+                enabled = !activeIsSubmitting,
                 modifier = Modifier.testTag(UiTestTags.DIALOG_POSITIVE_BUTTON),
             ) {
                 Text(text = stringResource(positiveButtonRes))
@@ -308,8 +372,11 @@ fun ManualKeyPromptDialog(
         },
         dismissButton = {
             TextButton(
-                onClick = onCancel,
-                enabled = !isSubmitting,
+                onClick = {
+                    keyController.scrubAndCancelAutofill()
+                    onCancel()
+                },
+                enabled = !activeIsSubmitting,
                 modifier = Modifier.testTag(UiTestTags.DIALOG_NEGATIVE_BUTTON),
             ) {
                 Text(text = stringResource(R.string.cancel_text))
