@@ -10,14 +10,14 @@ Ini mencakup solusi kelas perusahaan seperti <a href="https://www.freeipa.org/">
 
 <b>Fitur:</b>
 <ul>
-<li>Pindai kode QR atau masukkan konfigurasi token secara manual.</li>
-<li>Ekspor dan impor token (JSON FreeOTP+ atau Key URI, teks biasa atau terenkripsi, dengan opsi tambahkan atau ganti semua), impor dari cadangan XML FreeOTP asli dan JSON Aegis Authenticator, serta gambar token kustom (ZIP) melalui Google Drive atau penyedia dokumen lainnya.</li>
-<li>Antarmuka Material Design 3 dengan pilihan tema Sistem, Terang, dan Gelap.</li>
+<li>Tambahkan token dengan memindai kode QR (dengan pratinjau konfirmasi), menempelkan Key URI, atau memasukkan konfigurasi secara manual dengan opsi pembuatan rahasia acak yang kuat secara kriptografis.</li>
+<li>Ekspor dan impor token (JSON FreeOTP+ dengan ekspor terenkripsi atau teks biasa di mode autentikasi apa pun, Key URI, serta opsi tambahkan atau ganti semua), impor dari cadangan XML FreeOTP asli dan JSON Aegis Authenticator, serta gambar token kustom (ZIP) melalui Google Drive atau penyedia dokumen lainnya.</li>
+<li>Antarmuka Jetpack Compose Material Design 3 dengan pilihan tema Sistem, Terang, dan Gelap, gaya pengatur waktu Lingkaran atau Bilah, serta pengelompokan kode OTP yang dapat disesuaikan (Dua grup, Tiga grup, atau Tidak ada).</li>
 <li>Cari token, tetapkan beberapa kategori dengan filter kategori, serta urutkan berdasarkan akun, penerbit, atau seret dan lepas.</li>
-<li>Lihat dan edit detail token, bagikan melalui kode QR, atau salin URI token.</li>
+<li>Lihat dan edit detail token (termasuk penghitung HOTP yang dapat diedit dengan tombol −/+ dan penyingkapan rahasia yang dilindungi), bagikan melalui kode QR, atau salin URI token.</li>
 <li>Tiga mode autentikasi: Tidak ada, Saat membuka aplikasi (Biometrik / PIN), dan Token terenkripsi (kunci rahasia token dienkripsi dengan AES-256-GCM dan dibuka melalui biometrik atau kunci manual).</li>
 <li>Ikon offline bawaan untuk 450+ layanan dengan pemilih ikon yang dapat dicari, serta dukungan gambar kustom dan ikon SVG.</li>
-<li>100% offline tanpa izin internet, dilengkapi perlindungan tangkapan layar dan pembersihan papan klip sensitif otomatis.</li>
+<li>100% offline tanpa izin internet, dilengkapi perlindungan tangkapan layar, mode salin ke papan klip yang dapat diatur (Mati, Saat ditampilkan, atau Ketuk kode yang ditampilkan), dan pembersihan papan klip sensitif otomatis.</li>
 </ul>
 
 FreeOTP Plus adalah fork dari FreeOTP.

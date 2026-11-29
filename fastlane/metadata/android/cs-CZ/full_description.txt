@@ -10,14 +10,14 @@ Patří sem skvělá podniková řešení jako <a href="https://www.freeipa.org/
 
 <b>Funkce:</b>
 <ul>
-<li>Skenování QR kódů nebo ruční zadání konfigurace tokenu.</li>
-<li>Export a import tokenů (FreeOTP+ JSON nebo Key URI, nešifrovaně i šifrovaně, s volbou připojení nebo nahrazení), import ze záloh původního FreeOTP XML a Aegis Authenticator JSON a vlastních obrázků tokenů (ZIP) přes Disk Google nebo jiné poskytovatele dokumentů.</li>
-<li>Rozhraní Material Design 3 se systémovým, světlým a tmavým motivem.</li>
+<li>Přidávání tokenů skenováním QR kódů (s náhledem potvrzení), vložením Key URI nebo ručním zadáním s volitelným generováním kryptograficky silných náhodných tajných klíčů.</li>
+<li>Export a import tokenů (FreeOTP+ JSON se šifrovaným i nešifrovaným exportem v jakémkoli režimu ověření, Key URI a s volbou připojení nebo nahrazení), import ze záloh původního FreeOTP XML a Aegis Authenticator JSON a vlastních obrázků tokenů (ZIP) přes Disk Google nebo jiné poskytovatele dokumentů.</li>
+<li>Rozhraní Jetpack Compose Material Design 3 se systémovým, světlým a tmavým motivem, kruhovým nebo pruhovým stylem časovače a nastavitelným seskupováním OTP kódů (Dvě skupiny, Tři skupiny nebo Žádné).</li>
 <li>Vyhledávání tokenů, přiřazení více kategorií s filtrováním a řazení podle účtu, vydavatele nebo přetažením.</li>
-<li>Zobrazení a úprava podrobností tokenu, sdílení pomocí QR kódu nebo zkopírování URI tokenu.</li>
+<li>Zobrazení a úprava podrobností tokenu (včetně upravitelných čítačů HOTP s tlačítky −/+ a chráněného zobrazení tajného klíče), sdílení pomocí QR kódu nebo zkopírování URI tokenu.</li>
 <li>Tři režimy ověření: Žádné, Při spuštění aplikace (biometrie / PIN) a Šifrovaný token (tajné klíče tokenů šifrované pomocí AES-256-GCM a odemykané biometrií nebo ručním klíčem).</li>
 <li>Vestavěné offline ikony pro více než 450 služeb s vyhledávatelným výběrem ikon a podporou vlastních obrázků i SVG ikon.</li>
-<li>100% offline provoz bez oprávnění k internetu, ochrana proti snímkům obrazovky a automatické mazání citlivých dat ze schránky.</li>
+<li>100% offline provoz bez oprávnění k internetu, ochrana proti snímkům obrazovky, nastavitelné režimy kopírování do schránky (Vypnuto, Při odhalení nebo Klepnutím na odhalený kód) a automatické mazání citlivých dat ze schránky.</li>
 </ul>
 
 FreeOTP Plus je fork aplikace FreeOTP.

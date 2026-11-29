@@ -10,14 +10,14 @@ Isso inclui excelentes soluções corporativas como o <a href="https://www.freei
 
 <b>Recursos:</b>
 <ul>
-<li>Escaneamento de códigos QR ou inserção manual da configuração do token.</li>
-<li>Exportação e importação de tokens (FreeOTP+ JSON ou Key URI, em texto simples ou criptografados, com opção de adicionar ou substituir), importação de backups XML do FreeOTP original e JSON do Aegis Authenticator, além de imagens personalizadas de tokens (ZIP) pelo Google Drive ou outros provedores de documentos.</li>
-<li>Interface Material Design 3 com temas do sistema, claro e escuro.</li>
+<li>Adição de tokens escaneando códigos QR (com pré-visualização de confirmação), colando Key URIs ou inserindo configurações manualmente com geração opcional de segredos aleatórios criptograficamente fortes.</li>
+<li>Exportação e importação de tokens (FreeOTP+ JSON com exportação criptografada ou em texto simples em qualquer modo de autenticação, Key URI e opção de adicionar ou substituir), importação de backups XML do FreeOTP original e JSON do Aegis Authenticator, além de imagens personalizadas de tokens (ZIP) pelo Google Drive ou outros provedores de documentos.</li>
+<li>Interface Jetpack Compose Material Design 3 com temas do sistema, claro e escuro, estilos de temporizador em círculo ou barra e agrupamento personalizável de códigos OTP (Dois grupos, Três grupos ou Nenhum).</li>
 <li>Pesquisa de tokens, atribuição de múltiplas categorias com filtros e ordenação por conta, emissor ou arrastar e soltar.</li>
-<li>Visualização e edição dos detalhes do token, compartilhamento via código QR ou cópia do URI do token.</li>
+<li>Visualização e edição dos detalhes do token (incluindo contadores HOTP editáveis com botões −/+ e exibição protegida do segredo), compartilhamento via código QR ou cópia do URI do token.</li>
 <li>Três modos de autenticação: Nenhum, Abertura do aplicativo (biometria / PIN) e Token criptografado (chaves secretas dos tokens criptografadas com AES-256-GCM e desbloqueadas por biometria ou chave manual).</li>
 <li>Ícones offline integrados para mais de 450 serviços com seletor pesquisável, além de suporte a imagens personalizadas e ícones SVG.</li>
-<li>100% offline sem permissão de internet, com proteção contra capturas de tela e limpeza automática de dados sensíveis da área de transferência.</li>
+<li>100% offline sem permissão de internet, com proteção contra capturas de tela, modos configuráveis de cópia para a área de transferência (Desativado, Ao revelar ou Ao tocar no código revelado) e limpeza automática de dados sensíveis da área de transferência.</li>
 </ul>
 
 O FreeOTP Plus é um fork do FreeOTP.

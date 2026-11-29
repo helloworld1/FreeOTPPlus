@@ -10,14 +10,14 @@ Horren barruan <a href="https://www.freeipa.org/">FreeIPA</a> bezalako enpresa-i
 
 <b>Ezaugarriak:</b>
 <ul>
-<li>Eskaneatu QR kodeak edo sartu tokenaren konfigurazioa eskuz.</li>
-<li>Esportatu eta inportatu tokenak (FreeOTP+ JSON edo Key URI, testu arruntean edo zifratuta, gehitzeko edo ordezkatzeko aukerarekin), inportatu jatorrizko FreeOTP XML eta Aegis Authenticator JSON babeskopietatik, eta tokenen irudi pertsonalizatuak (ZIP) Google Drive edo beste dokumentu-hornitzaile batzuen bidez.</li>
-<li>Material Design 3 interfazea sistemaren gaiarekin, gai argiarekin eta ilunarekin.</li>
+<li>Gehitu tokenak QR kodeak eskaneatuz (berrespen-aurrebistarekin), Key URIak itsatsiz edo konfigurazioa eskuz sartuz, kriptografikoki sendoak diren ausazko sekretuak sortzeko aukerarekin.</li>
+<li>Esportatu eta inportatu tokenak (FreeOTP+ JSON zifratuta edo testu arruntean esportatzeko aukerarekin edozein autentifikazio-modutan, Key URI eta gehitzeko edo ordezkatzeko aukerarekin), inportatu jatorrizko FreeOTP XML eta Aegis Authenticator JSON babeskopietatik, eta tokenen irudi pertsonalizatuak (ZIP) Google Drive edo beste dokumentu-hornitzaile batzuen bidez.</li>
+<li>Jetpack Compose Material Design 3 interfazea sistemaren gaiarekin, gai argiarekin eta ilunarekin, zirkulu edo barra estiloko tenporizadorearekin eta OTP kodeen taldekatze pertsonalizagarriarekin (Bi talde, Hiru talde edo Bat ere ez).</li>
 <li>Bilatu tokenak, esleitu hainbat kategoria iragazkiekin eta ordenatu kontuaren, jaulkitzailearen edo arrastatu eta jaregitearen arabera.</li>
-<li>Ikusi eta editatu tokenaren xehetasunak, partekatu QR kode bidez edo kopiatu tokenaren URIak.</li>
+<li>Ikusi eta editatu tokenaren xehetasunak (−/+ botoiekin editatu daitezkeen HOTP kontagailuak eta sekretua babestuta erakustea barne), partekatu QR kode bidez edo kopiatu tokenaren URIak.</li>
 <li>Hiru autentifikazio-modu: Bat ere ez, Aplikazioa abiaraztean (datu biometrikoak / PINa) eta Tokena zifratuta (AES-256-GCM bidez zifratutako tokenen gako sekretuak, datu biometrikoekin edo eskuzko gakoarekin desblokeatuta).</li>
 <li>Lineaz kanpoko ikono integratuak 450+ zerbitzurentzat bilagarria den ikono-hautatzailearekin, baita irudi pertsonalizatuen eta SVG ikonoen euskarria ere.</li>
-<li>% 100 lineaz kanpo interneteko baimenik gabe, pantaila-argazkien aurkako babesarekin eta arbeleko datu sentikorren garbiketa automatikoarekin.</li>
+<li>% 100 lineaz kanpo interneteko baimenik gabe, pantaila-argazkien aurkako babesarekin, arbelera kopiatzeko modu konfiguragarriekin (Desaktibatuta, Erakustean edo Erakutsitako kodea sakatzean) eta arbeleko datu sentikorren garbiketa automatikoarekin.</li>
 </ul>
 
 FreeOTP Plus FreeOTP aplikazioaren adarkatze (fork) bat da.

@@ -1,0 +1,7 @@
+RELEASE-3.8
+* Rewrite UI in 100% Kotlin & Jetpack Compose (Material Design 3)
+* Add Visual settings: Circle/Bar timer style and Two/Three/None code grouping
+* Add Copy to clipboard modes (Off, On reveal, Tap revealed code)
+* Add quick-action FAB with Paste Key URI, QR scan confirmation & random secret generator
+* Allow encrypted JSON backup export in all authentication modes
+* Make HOTP counter editable to resync tokens and fix double-tap/rotation/QR camera issues

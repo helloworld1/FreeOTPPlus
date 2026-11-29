@@ -10,14 +10,14 @@ Obejmuje to świetne rozwiązania korporacyjne, takie jak <a href="https://www.f
 
 <b>Funkcje:</b>
 <ul>
-<li>Skanowanie kodów QR lub ręczne wprowadzanie konfiguracji tokenu.</li>
-<li>Eksportowanie i importowanie tokenów (FreeOTP+ JSON lub Key URI, jako zwykły tekst lub zaszyfrowanych, z opcją dopisania lub zastąpienia), import z kopii zapasowych XML FreeOTP oraz JSON Aegis Authenticator, a także własnych obrazów tokenów (ZIP) przez Dysk Google lub innych dostawców dokumentów.</li>
-<li>Interfejs Material Design 3 z motywem systemowym, jasnym i ciemnym.</li>
+<li>Dodawanie tokenów przez skanowanie kodów QR (z podglądem potwierdzenia), wklejanie Key URI lub ręczne wprowadzanie z opcjonalnym generowaniem kryptograficznie silnych losowych sekretów.</li>
+<li>Eksportowanie i importowanie tokenów (FreeOTP+ JSON z eksportem zaszyfrowanym lub jawnym w każdym trybie uwierzytelniania, Key URI oraz opcją dopisania lub zastąpienia), import z kopii zapasowych XML FreeOTP oraz JSON Aegis Authenticator, a także własnych obrazów tokenów (ZIP) przez Dysk Google lub innych dostawców dokumentów.</li>
+<li>Interfejs Jetpack Compose Material Design 3 z motywem systemowym, jasnym i ciemnym, stylem licznika kołowym lub paskowym oraz możliwością grupowania kodów OTP (Dwie grupy, Trzy grupy lub Brak).</li>
 <li>Wyszukiwanie tokenów, przypisywanie wielu kategorii z filtrami oraz sortowanie według konta, wystawcy lub metodą przeciągnij i upuść.</li>
-<li>Podgląd i edycja szczegółów tokenu, udostępnianie przez kod QR lub kopiowanie URI tokenu.</li>
+<li>Podgląd i edycja szczegółów tokenu (w tym edytowalne liczniki HOTP z przyciskami −/+ i chronione wyświetlanie sekretu), udostępnianie przez kod QR lub kopiowanie URI tokenu.</li>
 <li>Trzy tryby uwierzytelniania: Brak, Uruchamianie aplikacji (biometria / kod PIN) oraz Zaszyfrowany token (tajne klucze tokenów zaszyfrowane za pomocą AES-256-GCM i odblokowywane biometrią lub kluczem ręcznym).</li>
 <li>Wbudowane ikony offline dla ponad 450 usług z wyszukiwarką ikon oraz obsługą własnych obrazów i ikon SVG.</li>
-<li>Działanie w 100% offline bez uprawnienia do internetu, z blokadą zrzutów ekranu i automatycznym czyszczeniem wrażliwych danych ze schowka.</li>
+<li>Działanie w 100% offline bez uprawnienia do internetu, z blokadą zrzutów ekranu, konfigurowalnymi trybami kopiowania do schowka (Wyłączone, Przy odkryciu lub Po stuknięciu odkrytego kodu) i automatycznym czyszczeniem wrażliwych danych ze schowka.</li>
 </ul>
 
 FreeOTP Plus to fork aplikacji FreeOTP.

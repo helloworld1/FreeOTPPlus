@@ -10,14 +10,14 @@ Isto inclúe excelentes solucións empresariais como <a href="https://www.freeip
 
 <b>Características:</b>
 <ul>
-<li>Escaneo de códigos QR ou introdución manual da configuración do token.</li>
-<li>Exportación e importación de tokens (FreeOTP+ JSON ou Key URI, en texto simple ou cifrados, con opción de engadir ou substituír), importación dende copias de seguranza XML de FreeOTP e JSON de Aegis Authenticator, e imaxes personalizadas de tokens (ZIP) mediante Google Drive ou outros provedores de documentos.</li>
-<li>Interface Material Design 3 con temas do sistema, claro e escuro.</li>
+<li>Engade tokens escaneando códigos QR (con vista previa de confirmación), pegando Key URI ou introducindo a configuración manualmente con xeración opcional de segredos aleatorios criptograficamente seguros.</li>
+<li>Exportación e importación de tokens (FreeOTP+ JSON con exportación cifrada ou en texto simple en calquera modo de autenticación, Key URI e opción de engadir ou substituír), importación dende copias de seguranza XML de FreeOTP e JSON de Aegis Authenticator, e imaxes personalizadas de tokens (ZIP) mediante Google Drive ou outros provedores de documentos.</li>
+<li>Interface Jetpack Compose Material Design 3 con temas do sistema, claro e escuro, estilos de temporizador en círculo ou barra, e agrupación personalizable de códigos OTP (Dous grupos, Tres grupos ou Ningunha).</li>
 <li>Busca de tokens, asignación de varias categorías con filtros e ordenación por conta, emisor ou arrastrar e soltar.</li>
-<li>Consulta e edición dos detalles do token, compartición mediante código QR ou copia do URI do token.</li>
+<li>Consulta e edición dos detalles do token (incluídos contadores HOTP editables con botóns −/+ e visualización protexida do segredo), compartición mediante código QR ou copia do URI do token.</li>
 <li>Tres modos de autenticación: Ningún, Inicio da aplicación (biometría / PIN) e Token cifrado (claves secretas dos tokens cifradas con AES-256-GCM e desbloqueadas mediante biometría ou clave manual).</li>
 <li>Iconas integradas sen conexión para máis de 450 servizos cun selector de iconas con busca, ademais de compatibilidade con imaxes personalizadas e iconas SVG.</li>
-<li>100 % sen conexión e sen permiso de internet, con protección contra capturas de pantalla e limpeza automática do portapapeis sensible.</li>
+<li>100 % sen conexión e sen permiso de internet, con protección contra capturas de pantalla, modos configurables de copia ao portapapeis (Desactivado, Ao revelar ou Ao tocar o código revelado) e limpeza automática do portapapeis sensible.</li>
 </ul>
 
 FreeOTP Plus é unha bifurcación (fork) de FreeOTP.

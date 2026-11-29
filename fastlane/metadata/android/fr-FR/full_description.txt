@@ -10,14 +10,14 @@ Cela inclut d'excellentes solutions d'entreprise telles que <a href="https://www
 
 <b>Fonctionnalités :</b>
 <ul>
-<li>Scan de codes QR ou saisie manuelle de la configuration des jetons.</li>
-<li>Exportation et importation des jetons (JSON FreeOTP+ ou Key URI, en texte brut ou chiffrés, avec option d'ajout ou de remplacement), importation depuis les sauvegardes XML FreeOTP et JSON Aegis Authenticator, et sauvegarde des images personnalisées (ZIP) via Google Drive ou d'autres fournisseurs de documents.</li>
-<li>Interface Material Design 3 avec thèmes Système, Clair et Sombre.</li>
+<li>Ajout de jetons par scan de codes QR (avec aperçu de confirmation), collage d'URI de clé ou saisie manuelle avec génération facultative de secrets aléatoires cryptographiquement sûrs.</li>
+<li>Exportation et importation des jetons (JSON FreeOTP+ avec export chiffré ou en clair quel que soit le mode d'authentification, Key URI et option d'ajout ou de remplacement), importation depuis les sauvegardes XML FreeOTP et JSON Aegis Authenticator, et sauvegarde des images personnalisées (ZIP) via Google Drive ou d'autres fournisseurs de documents.</li>
+<li>Interface Jetpack Compose Material Design 3 avec thèmes Système, Clair et Sombre, styles de minuterie Cercle ou Barre, et regroupement personnalisable des codes OTP (Deux groupes, Trois groupes ou Aucun).</li>
 <li>Recherche de jetons, attribution de plusieurs catégories avec filtres et tri par compte, émetteur ou glisser-déposer.</li>
-<li>Affichage et modification des détails du jeton, partage par code QR ou copie de l'URI du jeton.</li>
+<li>Affichage et modification des détails du jeton (dont compteurs HOTP modifiables avec boutons −/+ et affichage protégé du secret), partage par code QR ou copie de l'URI du jeton.</li>
 <li>Trois modes d'authentification : Aucun, Lancement de l'application (biométrie / code PIN) et Jeton chiffré (clés secrètes des jetons chiffrées en AES-256-GCM et déverrouillées par biométrie ou clé manuelle).</li>
 <li>Icônes hors ligne intégrées pour plus de 450 services avec sélecteur d'icônes consultable, ainsi que prise en charge d'images personnalisées et d'icônes SVG.</li>
-<li>100 % hors ligne sans autorisation Internet, avec protection contre les captures d'écran et effacement automatique du presse-papiers sensible.</li>
+<li>100 % hors ligne sans autorisation Internet, avec protection contre les captures d'écran, modes configurables de copie dans le presse-papiers (Désactivé, À l'affichage ou En appuyant sur le code affiché) et effacement automatique du presse-papiers sensible.</li>
 </ul>
 
 FreeOTP Plus est un fork de FreeOTP.

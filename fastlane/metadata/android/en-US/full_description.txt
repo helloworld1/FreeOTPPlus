@@ -10,14 +10,14 @@ This includes great enterprise solutions like <a href="https://www.freeipa.org/"
 
 <b>Features:</b>
 <ul>
-<li>Scan QR codes or enter token configurations manually.</li>
-<li>Export and import tokens (FreeOTP+ JSON or Key URI, plaintext or encrypted, with Append or Replace All options), import backups from original FreeOTP XML and Aegis Authenticator JSON, and back up custom token images (ZIP) via Google Drive or other document providers.</li>
-<li>Material Design 3 interface with System, Light, and Dark themes.</li>
+<li>Add tokens by scanning QR codes (with confirmation preview), pasting Key URIs, or entering configurations manually with optional cryptographically strong random secret generation.</li>
+<li>Export and import tokens (FreeOTP+ JSON with encrypted or plaintext export in any authentication mode, Key URI, and Append or Replace All options), import backups from original FreeOTP XML and Aegis Authenticator JSON, and back up custom token images (ZIP) via Google Drive or other document providers.</li>
+<li>Jetpack Compose Material Design 3 interface with System, Light, and Dark themes, Circle or Bar countdown timer styles, and customizable OTP code grouping (Two groups, Three groups, or None).</li>
 <li>Search tokens, assign multiple categories with category filters, and sort by account, issuer, or drag-and-drop order.</li>
-<li>View and edit token details (with HOTP counter badges and protected secret reveal), share via QR code, or copy token URIs.</li>
+<li>View and edit token details (including editable HOTP counters with −/+ steppers and protected secret reveal), share via QR code, or copy token URIs.</li>
 <li>Three authentication modes: None, App launch (Biometric / PIN), and Token encrypted (AES-256-GCM encrypted token secrets unlocked via biometric or manual key).</li>
 <li>Built-in offline icons for 450+ services with a searchable icon picker, plus custom image and SVG icon support.</li>
-<li>100% offline with no internet permission, screenshot protection, and automatic sensitive clipboard clearing.</li>
+<li>100% offline with no internet permission, screenshot protection, configurable Copy to clipboard modes (Off, On reveal, or Tap revealed code), and automatic sensitive clipboard clearing.</li>
 </ul>
 
 FreeOTP Plus is a fork of FreeOTP.
