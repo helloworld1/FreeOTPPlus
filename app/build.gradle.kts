@@ -67,7 +67,7 @@ dependencies {
     implementation(project(":token-data"))
     implementation(libs.appCompat)
     implementation(libs.material)
-    implementation(libs.zxing)
+    implementation(libs.barleader)
     implementation(libs.gson)
     implementation(libs.glide)
     ksp(libs.glideKsp)
