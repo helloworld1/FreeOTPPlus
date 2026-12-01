@@ -14,7 +14,6 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
-        mavenLocal() // TEMP: barleader 0.3.1-SNAPSHOT until 0.3.1 is on Maven Central
     }
     versionCatalogs {
         create("libs") {
@@ -34,7 +33,7 @@ dependencyResolutionManagement {
             version("biometric", "1.1.0")
             version("ksp", "2.3.14")
 
-            version("barleader", "0.3.1-SNAPSHOT") // TEMP: 0.3.1 once released
+            version("barleader", "0.3.1")
             version("gson", "2.15.0")
             version("glide", "5.0.10")
             version("androidSvg", "1.4")
