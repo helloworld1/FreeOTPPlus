@@ -33,7 +33,7 @@ dependencyResolutionManagement {
             version("biometric", "1.1.0")
             version("ksp", "2.3.14")
 
-            version("zxing", "3.5.4") // Version 3.4.0 contains a crashing bug before api level 24
+            version("barleader", "0.3.1")
             version("gson", "2.15.0")
             version("glide", "5.0.10")
             version("androidSvg", "1.4")
@@ -49,7 +49,7 @@ dependencyResolutionManagement {
 
             library("appCompat", "androidx.appcompat","appcompat").versionRef("appCompat")
             library("material", "com.google.android.material", "material").versionRef("material")
-            library("zxing", "com.google.zxing", "core").versionRef("zxing")
+            library("barleader", "io.github.kamilkrzywanski", "barleader").versionRef("barleader")
             library("gson", "com.google.code.gson", "gson").versionRef("gson")
             library("glide", "com.github.bumptech.glide", "glide").versionRef("glide")
             library("glideKsp", "com.github.bumptech.glide", "ksp").versionRef("glide")

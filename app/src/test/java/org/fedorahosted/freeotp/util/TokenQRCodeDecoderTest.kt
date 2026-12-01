@@ -2,13 +2,8 @@ package org.fedorahosted.freeotp.util
 
 import androidx.camera.core.ImageProxy
 import com.google.common.truth.Truth.assertThat
-import com.google.zxing.BarcodeFormat
-import com.google.zxing.BinaryBitmap
-import com.google.zxing.DecodeHintType
-import com.google.zxing.Reader
-import com.google.zxing.Result
-import com.google.zxing.qrcode.QRCodeReader
-import com.google.zxing.qrcode.QRCodeWriter
+import io.github.kamilkrzywanski.barleader.BarcodeReader
+import io.github.kamilkrzywanski.barleader.ReadOptions
 import org.junit.Test
 import java.lang.reflect.Proxy
 import java.nio.ByteBuffer
@@ -27,7 +22,7 @@ class TokenQRCodeDecoderTest {
 
     @Test
     fun decodesTightStrideFrameAndPreservesPlaneBufferPosition() {
-        val decoder = TokenQRCodeDecoder(QRCodeReader())
+        val decoder = TokenQRCodeDecoder(BarcodeReader())
         val width = 240
         val height = 240
         val tightY = renderQrLuminance(sampleUriA, width, height)
@@ -52,7 +47,7 @@ class TokenQRCodeDecoderTest {
 
     @Test
     fun decodesPaddedRowStrideWhenFinalRowOmitsTrailingPadding() {
-        val decoder = TokenQRCodeDecoder(QRCodeReader())
+        val decoder = TokenQRCodeDecoder(BarcodeReader())
         val width = 240
         val height = 240
         val rowStride = 320 // > width (hardware-aligned camera stride)
@@ -86,7 +81,7 @@ class TokenQRCodeDecoderTest {
 
     @Test
     fun decodesInterleavedPixelStrideAndHandlesResolutionChanges() {
-        val decoder = TokenQRCodeDecoder(QRCodeReader())
+        val decoder = TokenQRCodeDecoder(BarcodeReader())
 
         // 1. Larger interleaved frame (320x320, pixelStride = 2, rowStride = 672, last row unpadded)
         val largeSize = 320
@@ -138,7 +133,7 @@ class TokenQRCodeDecoderTest {
 
     @Test
     fun returnsNullSafelyForEmptyBlankOrMalformedFrames() {
-        val decoder = TokenQRCodeDecoder(QRCodeReader())
+        val decoder = TokenQRCodeDecoder(BarcodeReader())
 
         // Empty planes
         assertThat(decoder.parseQRCode(fakeImageProxy(240, 240, emptyArray()))).isNull()
@@ -207,35 +202,23 @@ class TokenQRCodeDecoderTest {
         val inFlight = AtomicInteger(0)
         val maxConcurrent = AtomicInteger(0)
 
-        val delegate = QRCodeReader()
-        val instrumentedReader = object : Reader {
-            override fun decode(image: BinaryBitmap): Result {
-                return decode(image, null)
-            }
-
-            override fun decode(image: BinaryBitmap, hints: MutableMap<DecodeHintType, *>?): Result {
-                val active = inFlight.incrementAndGet()
-                maxConcurrent.accumulateAndGet(active, ::maxOf)
-                try {
-                    Thread.yield()
-                    return delegate.decode(image, hints)
-                } finally {
-                    inFlight.decrementAndGet()
-                }
-            }
-
-            override fun reset() {
-                val active = inFlight.incrementAndGet()
-                maxConcurrent.accumulateAndGet(active, ::maxOf)
-                try {
-                    delegate.reset()
-                } finally {
-                    inFlight.decrementAndGet()
-                }
+        val reader = BarcodeReader()
+        val instrumented: (ByteArray, Int, Int) -> String? = { luminance, width, height ->
+            val active = inFlight.incrementAndGet()
+            maxConcurrent.accumulateAndGet(active, ::maxOf)
+            try {
+                Thread.yield()
+                // Fails the test if another thread rewrote the shared buffer while this decode ran.
+                val snapshot = luminance.copyOf()
+                val text = reader.read(luminance, width, height, ReadOptions.quick()).firstOrNull()?.text()
+                check(snapshot.contentEquals(luminance)) { "luminance buffer changed during decode" }
+                text
+            } finally {
+                inFlight.decrementAndGet()
             }
         }
 
-        val decoder = TokenQRCodeDecoder(instrumentedReader)
+        val decoder = TokenQRCodeDecoder(instrumented)
         val frameA = buildPaddedFrameBytes(sampleUriA, size = 200, rowStride = 256)
         val frameB = buildPaddedFrameBytes(sampleUriB, size = 300, rowStride = 384)
 
@@ -289,14 +272,8 @@ class TokenQRCodeDecoderTest {
     }
 
     private fun renderQrLuminance(contents: String, width: Int, height: Int): ByteArray {
-        val matrix = QRCodeWriter().encode(contents, BarcodeFormat.QR_CODE, width, height)
-        val y = ByteArray(width * height)
-        for (row in 0 until height) {
-            for (col in 0 until width) {
-                y[row * width + col] = if (matrix.get(col, row)) 0x00.toByte() else 0xFF.toByte()
-            }
-        }
-        return y
+        val dark = renderQrCode(contents, width, height)
+        return ByteArray(width * height) { if (dark[it]) 0x00.toByte() else 0xFF.toByte() }
     }
 
     private fun fakePlaneProxy(
