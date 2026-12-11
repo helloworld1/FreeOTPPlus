@@ -44,6 +44,7 @@ import org.fedorahosted.freeotp.util.ThemeMode
 import org.fedorahosted.freeotp.util.TokenCardStyle
 import org.fedorahosted.freeotp.util.TokenCodeGrouping
 import org.fedorahosted.freeotp.util.TokenQRCodeDecoder
+import org.fedorahosted.freeotp.util.TokenRevealMode
 import org.fedorahosted.freeotp.util.TokenTimerStyle
 import java.util.concurrent.ExecutorService
 
@@ -87,6 +88,7 @@ fun FreeOtpApp(
     onSelectThemeMode: (ThemeMode) -> Unit,
     onSelectTokenTimerStyle: (TokenTimerStyle) -> Unit,
     onSelectTokenCardStyle: (TokenCardStyle) -> Unit,
+    onSelectTokenRevealMode: (TokenRevealMode) -> Unit,
     onSelectTokenCodeGrouping: (TokenCodeGrouping) -> Unit,
     onSelectAuthMode: (AuthMode) -> Unit,
     onSelectCopyToClipboardMode: (CopyToClipboardMode) -> Unit,
@@ -98,6 +100,7 @@ fun FreeOtpApp(
     val themeMode by viewModel.themeModeFlow.collectAsStateWithLifecycle()
     val tokenTimerStyle by viewModel.tokenTimerStyleFlow.collectAsStateWithLifecycle()
     val tokenCardStyle by viewModel.tokenCardStyleFlow.collectAsStateWithLifecycle()
+    val tokenRevealMode by viewModel.tokenRevealModeFlow.collectAsStateWithLifecycle()
     val tokenCodeGrouping by viewModel.tokenCodeGroupingFlow.collectAsStateWithLifecycle()
     val authMode by viewModel.authModeFlow.collectAsStateWithLifecycle()
     val copyToClipboardMode by viewModel.copyToClipboardModeFlow.collectAsStateWithLifecycle()
@@ -212,6 +215,9 @@ fun FreeOtpApp(
                                 onSelectTokenTimerStyle = onSelectTokenTimerStyle,
                                 tokenCardStyle = tokenCardStyle,
                                 onSelectTokenCardStyle = onSelectTokenCardStyle,
+                                tokenRevealMode = tokenRevealMode,
+                                onSelectTokenRevealMode = onSelectTokenRevealMode,
+                                onResolveLiveTotpCode = viewModel::resolveLiveTotpCode,
                                 tokenCodeGrouping = tokenCodeGrouping,
                                 onSelectTokenCodeGrouping = onSelectTokenCodeGrouping,
                                 onSelectAuthMode = onSelectAuthMode,

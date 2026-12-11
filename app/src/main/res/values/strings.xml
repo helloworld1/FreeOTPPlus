@@ -96,6 +96,9 @@
     <string name="token_card_style">Token style</string>
     <string name="card_style_standard">Standard</string>
     <string name="card_style_compact">Compact</string>
+    <string name="token_reveal_mode">Token reveal</string>
+    <string name="reveal_mode_tap">Tap to reveal</string>
+    <string name="reveal_mode_always">Always reveal</string>
     <string name="token_code_grouping">Code grouping</string>
     <string name="code_grouping_two_groups">Two groups</string>
     <string name="code_grouping_three_groups">Three groups</string>

@@ -74,6 +74,9 @@
     <string name="token_card_style">ටෝකන විලාසය</string>
     <string name="card_style_standard">සම්මත</string>
     <string name="card_style_compact">සංයුක්ත</string>
+    <string name="token_reveal_mode">ටෝකන පෙන්වීම</string>
+    <string name="reveal_mode_tap">පෙන්වීමට තට්ටු කරන්න</string>
+    <string name="reveal_mode_always">සැමවිටම පෙන්වන්න</string>
     <string name="token_code_grouping">කේත කාණ්ඩකරණය</string>
     <string name="code_grouping_two_groups">කාණ්ඩ දෙකක්</string>
     <string name="code_grouping_three_groups">කාණ්ඩ තුනක්</string>

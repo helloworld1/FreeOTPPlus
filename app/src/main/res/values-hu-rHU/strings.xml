@@ -74,6 +74,9 @@
     <string name="token_card_style">Token stílusa</string>
     <string name="card_style_standard">Normál</string>
     <string name="card_style_compact">Kompakt</string>
+    <string name="token_reveal_mode">Token megjelenítése</string>
+    <string name="reveal_mode_tap">Koppintson a megjelenítéshez</string>
+    <string name="reveal_mode_always">Mindig látható</string>
     <string name="token_code_grouping">Kód csoportosítása</string>
     <string name="code_grouping_two_groups">Két csoport</string>
     <string name="code_grouping_three_groups">Három csoport</string>

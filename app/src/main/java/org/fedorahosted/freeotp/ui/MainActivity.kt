@@ -73,6 +73,7 @@ import org.fedorahosted.freeotp.util.CopyToClipboardMode
 import org.fedorahosted.freeotp.util.Settings
 import org.fedorahosted.freeotp.util.ThemeMode
 import org.fedorahosted.freeotp.util.TokenQRCodeDecoder
+import org.fedorahosted.freeotp.util.TokenRevealMode
 import java.security.GeneralSecurityException
 import java.text.DateFormat
 import java.text.SimpleDateFormat
@@ -358,6 +359,12 @@ class MainActivity : AppCompatActivity() {
                 },
                 onSelectTokenCardStyle = { style ->
                     settings.tokenCardStyle = style
+                },
+                onSelectTokenRevealMode = { mode ->
+                    if (settings.tokenRevealMode != mode) {
+                        settings.tokenRevealMode = mode
+                        viewModel.clearActiveTokenCodes()
+                    }
                 },
                 onSelectTokenCodeGrouping = { grouping ->
                     settings.tokenCodeGrouping = grouping
@@ -713,6 +720,29 @@ class MainActivity : AppCompatActivity() {
                 }
 
                 val copyMode = settings.copyToClipboardMode
+                val alwaysReveal = settings.tokenRevealMode == TokenRevealMode.ALWAYS_REVEAL
+                if (alwaysReveal && token.tokenType == OtpTokenType.TOTP) {
+                    val liveCode = viewModel.resolveLiveTotpCode(token)
+                        ?.currentCode
+                        ?.takeIf { it.isNotEmpty() }
+                    if (liveCode == null) {
+                        if (token.encryptionType == EncryptionType.ENCRYPTED && !tokenCryptoManager.isUnlocked()) {
+                            viewModel.onSessionStart()
+                        } else {
+                            showSnackbar(R.string.invalid_token)
+                        }
+                        return@launch
+                    }
+                    if (copyMode != CopyToClipboardMode.OFF) {
+                        copySensitiveTextWithFeedback(
+                            label = null,
+                            text = liveCode,
+                            feedbackMessageRes = R.string.code_copied,
+                        )
+                    }
+                    return@launch
+                }
+
                 val alreadyRevealedCode = viewModel.getActiveTokenCode(token.id)
                     ?.currentCode
                     ?.takeIf { it.isNotEmpty() }
@@ -770,8 +800,10 @@ class MainActivity : AppCompatActivity() {
         token: OtpToken,
         copyMode: CopyToClipboardMode,
     ) {
+        val persistentHotp = token.tokenType == OtpTokenType.HOTP &&
+            settings.tokenRevealMode == TokenRevealMode.ALWAYS_REVEAL
         val codes = try {
-            tokenCodeUtil.generateTokenCode(token)
+            tokenCodeUtil.generateTokenCode(token, persistentHotp = persistentHotp)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {

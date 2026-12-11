@@ -74,6 +74,9 @@
     <string name="token_card_style">Stile del token</string>
     <string name="card_style_standard">Standard</string>
     <string name="card_style_compact">Compatto</string>
+    <string name="token_reveal_mode">Visualizzazione token</string>
+    <string name="reveal_mode_tap">Tocca per mostrare</string>
+    <string name="reveal_mode_always">Mostra sempre</string>
     <string name="token_code_grouping">Raggruppamento codice</string>
     <string name="code_grouping_two_groups">Due gruppi</string>
     <string name="code_grouping_three_groups">Tre gruppi</string>

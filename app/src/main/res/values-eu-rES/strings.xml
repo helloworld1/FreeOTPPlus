@@ -74,6 +74,9 @@
     <string name="token_card_style">Tokenaren estiloa</string>
     <string name="card_style_standard">Estandarra</string>
     <string name="card_style_compact">Trinkoa</string>
+    <string name="token_reveal_mode">Tokenak erakustea</string>
+    <string name="reveal_mode_tap">Sakatu erakusteko</string>
+    <string name="reveal_mode_always">Erakutsi beti</string>
     <string name="token_code_grouping">Kodearen multzokatzea</string>
     <string name="code_grouping_two_groups">Bi multzo</string>
     <string name="code_grouping_three_groups">Hiru multzo</string>

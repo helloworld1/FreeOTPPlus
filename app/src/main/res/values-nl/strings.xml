@@ -74,6 +74,9 @@
     <string name="token_card_style">Tokenstijl</string>
     <string name="card_style_standard">Standaard</string>
     <string name="card_style_compact">Compact</string>
+    <string name="token_reveal_mode">Tokenweergave</string>
+    <string name="reveal_mode_tap">Tik om te tonen</string>
+    <string name="reveal_mode_always">Altijd tonen</string>
     <string name="token_code_grouping">Codegroepering</string>
     <string name="code_grouping_two_groups">Twee groepen</string>
     <string name="code_grouping_three_groups">Drie groepen</string>

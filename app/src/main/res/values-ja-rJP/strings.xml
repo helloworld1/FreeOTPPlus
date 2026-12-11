@@ -74,6 +74,9 @@
     <string name="token_card_style">トークンのスタイル</string>
     <string name="card_style_standard">標準</string>
     <string name="card_style_compact">コンパクト</string>
+    <string name="token_reveal_mode">トークンの表示</string>
+    <string name="reveal_mode_tap">タップして表示</string>
+    <string name="reveal_mode_always">常に表示</string>
     <string name="token_code_grouping">コードの区切り</string>
     <string name="code_grouping_two_groups">2グループ</string>
     <string name="code_grouping_three_groups">3グループ</string>

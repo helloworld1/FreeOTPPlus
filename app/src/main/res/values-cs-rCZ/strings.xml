@@ -74,6 +74,9 @@
     <string name="token_card_style">Styl tokenu</string>
     <string name="card_style_standard">Standardní</string>
     <string name="card_style_compact">Kompaktní</string>
+    <string name="token_reveal_mode">Zobrazení tokenů</string>
+    <string name="reveal_mode_tap">Klepnutím zobrazit</string>
+    <string name="reveal_mode_always">Vždy zobrazit</string>
     <string name="token_code_grouping">Seskupení kódu</string>
     <string name="code_grouping_two_groups">Dvě skupiny</string>
     <string name="code_grouping_three_groups">Tři skupiny</string>

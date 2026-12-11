@@ -74,6 +74,9 @@
     <string name="token_card_style">نمط الرمز</string>
     <string name="card_style_standard">قياسي</string>
     <string name="card_style_compact">مدمج</string>
+    <string name="token_reveal_mode">إظهار الرموز</string>
+    <string name="reveal_mode_tap">انقر للإظهار</string>
+    <string name="reveal_mode_always">إظهار دائمًا</string>
     <string name="token_code_grouping">تجميع الرمز</string>
     <string name="code_grouping_two_groups">مجموعتان</string>
     <string name="code_grouping_three_groups">ثلاث مجموعات</string>

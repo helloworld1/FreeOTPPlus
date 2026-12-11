@@ -235,6 +235,31 @@ class SettingsThemeModeTest {
     }
 
     @Test
+    fun tokenRevealMode_defaultsToTapToRevealAndPersistsBothModesWithUnknownFallback() {
+        val prefs = InMemorySharedPreferences()
+        val settings = Settings(prefs)
+
+        assertThat(settings.tokenRevealMode).isEqualTo(TokenRevealMode.TAP_TO_REVEAL)
+        assertThat(settings.tokenRevealModeFlow.value).isEqualTo(TokenRevealMode.TAP_TO_REVEAL)
+
+        settings.tokenRevealMode = TokenRevealMode.ALWAYS_REVEAL
+        assertThat(settings.tokenRevealMode).isEqualTo(TokenRevealMode.ALWAYS_REVEAL)
+        assertThat(settings.tokenRevealModeFlow.value).isEqualTo(TokenRevealMode.ALWAYS_REVEAL)
+        assertThat(prefs.getString(TOKEN_REVEAL_MODE_KEY, null)).isEqualTo("ALWAYS_REVEAL")
+        assertThat(Settings(prefs).tokenRevealMode).isEqualTo(TokenRevealMode.ALWAYS_REVEAL)
+
+        settings.tokenRevealMode = TokenRevealMode.TAP_TO_REVEAL
+        assertThat(settings.tokenRevealMode).isEqualTo(TokenRevealMode.TAP_TO_REVEAL)
+        assertThat(settings.tokenRevealModeFlow.value).isEqualTo(TokenRevealMode.TAP_TO_REVEAL)
+        assertThat(prefs.getString(TOKEN_REVEAL_MODE_KEY, null)).isEqualTo("TAP_TO_REVEAL")
+
+        prefs.edit().putString(TOKEN_REVEAL_MODE_KEY, "UNKNOWN_REVEAL_MODE").apply()
+        settings.refreshFlows()
+        assertThat(settings.tokenRevealMode).isEqualTo(TokenRevealMode.TAP_TO_REVEAL)
+        assertThat(settings.tokenRevealModeFlow.value).isEqualTo(TokenRevealMode.TAP_TO_REVEAL)
+    }
+
+    @Test
     fun tokenCodeGrouping_defaultsToTwoGroupsAndPersistsAllThreeOptionsWithUnknownFallback() {
         val prefs = InMemorySharedPreferences()
         val settings = Settings(prefs)

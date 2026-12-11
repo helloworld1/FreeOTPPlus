@@ -62,6 +62,7 @@ import org.fedorahosted.freeotp.R
 import org.fedorahosted.freeotp.data.OtpToken
 import org.fedorahosted.freeotp.data.OtpTokenFactory
 import org.fedorahosted.freeotp.data.OtpTokenType
+import org.fedorahosted.freeotp.data.legacy.TokenCode
 import org.fedorahosted.freeotp.ui.MainViewModel
 import org.fedorahosted.freeotp.ui.components.OtpProgressBar
 import org.fedorahosted.freeotp.ui.components.OtpProgressRing
@@ -77,6 +78,7 @@ import org.fedorahosted.freeotp.ui.theme.OtpCodeTextStyle
 import org.fedorahosted.freeotp.util.ThemeMode
 import org.fedorahosted.freeotp.util.TokenCardStyle
 import org.fedorahosted.freeotp.util.TokenCodeGrouping
+import org.fedorahosted.freeotp.util.TokenRevealMode
 import org.fedorahosted.freeotp.util.TokenTimerStyle
 
 private const val DEFAULT_HOTP_COOLDOWN_MS = 5_000L
@@ -110,8 +112,11 @@ fun TokenCard(
     modifier: Modifier = Modifier,
     tokenTimerStyle: TokenTimerStyle = TokenTimerStyle.CIRCLE,
     tokenCardStyle: TokenCardStyle = TokenCardStyle.STANDARD,
+    tokenRevealMode: TokenRevealMode = TokenRevealMode.TAP_TO_REVEAL,
     tokenCodeGrouping: TokenCodeGrouping = TokenCodeGrouping.TWO_GROUPS,
     allowCopyWhenRevealed: Boolean = true,
+    liveClockMillisProvider: () -> Long = { 0L },
+    onResolveLiveTotpCode: (OtpToken) -> TokenCode? = { null },
     onAdvanceHotp: (OtpToken) -> Unit = onCardClick,
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -119,13 +124,23 @@ fun TokenCard(
         TokenDisplayUtil.buildPlaceholder(token.digits, tokenCodeGrouping)
     }
 
+    val isAlwaysRevealTotp = tokenRevealMode == TokenRevealMode.ALWAYS_REVEAL &&
+        token.tokenType == OtpTokenType.TOTP
+
     var rawDisplayedCode by remember(token.id) { mutableStateOf<String?>(null) }
     var currentProgress by remember(token.id) { mutableIntStateOf(0) }
     var totalProgress by remember(token.id) { mutableIntStateOf(0) }
     var isHotpAdvanceEnabled by remember(token.id) { mutableStateOf(true) }
     var menuExpanded by remember { mutableStateOf(false) }
 
-    LaunchedEffect(token.id, activeEntry?.generation, activeEntry?.code, lifecycleOwner) {
+    LaunchedEffect(token.id, activeEntry?.generation, activeEntry?.code, isAlwaysRevealTotp, lifecycleOwner) {
+        if (isAlwaysRevealTotp) {
+            rawDisplayedCode = null
+            currentProgress = 0
+            totalProgress = 0
+            isHotpAdvanceEnabled = true
+            return@LaunchedEffect
+        }
         val codes = activeEntry?.code
         if (codes == null) {
             rawDisplayedCode = null
@@ -159,22 +174,51 @@ fun TokenCard(
                 if (!isHotpAdvanceEnabled && android.os.SystemClock.elapsedRealtime() - revealedAtElapsedMs > hotpCooldownMs) {
                     isHotpAdvanceEnabled = true
                 }
+                if (codes.isPersistent && isHotpAdvanceEnabled) {
+                    break
+                }
                 delay(pollIntervalMs)
             }
         }
     }
 
-    val displayedCode = remember(rawDisplayedCode, tokenCodeGrouping) {
-        rawDisplayedCode?.let { TokenDisplayUtil.formatCodeForDisplay(it, tokenCodeGrouping) }
+    val liveTotpCode = if (isAlwaysRevealTotp) {
+        // Subscribe this card to the shared synchronized clock ticker in Always reveal mode
+        liveClockMillisProvider()
+        onResolveLiveTotpCode(token)
+    } else {
+        null
+    }
+
+    val effectiveRawCode = if (isAlwaysRevealTotp) {
+        liveTotpCode?.currentCode?.takeIf { it.isNotEmpty() }
+    } else {
+        rawDisplayedCode
+    }
+    val effectiveCurrentProgress = if (isAlwaysRevealTotp) {
+        liveTotpCode?.currentProgress ?: 0
+    } else {
+        currentProgress
+    }
+    val effectiveTotalProgress = if (isAlwaysRevealTotp) {
+        liveTotpCode?.totalProgress ?: 0
+    } else {
+        totalProgress
+    }
+
+    val displayedCode = remember(effectiveRawCode, tokenCodeGrouping) {
+        effectiveRawCode?.let { TokenDisplayUtil.formatCodeForDisplay(it, tokenCodeGrouping) }
     }
     val isActive = displayedCode != null
+    val isPersistentActiveCode = !isAlwaysRevealTotp && (activeEntry?.code?.isPersistent == true)
+    val showTimer = isActive && !isPersistentActiveCode
     val canTapCard = !isDragging && (
-        token.tokenType != OtpTokenType.HOTP ||
-            !isActive ||
-            allowCopyWhenRevealed
+        !isActive ||
+            allowCopyWhenRevealed ||
+            (tokenRevealMode == TokenRevealMode.TAP_TO_REVEAL && token.tokenType != OtpTokenType.HOTP)
         )
     val avatarAlpha by animateFloatAsState(
-        targetValue = if (isActive && tokenTimerStyle == TokenTimerStyle.CIRCLE) 0.14f else 1f,
+        targetValue = if (showTimer && tokenTimerStyle == TokenTimerStyle.CIRCLE) 0.14f else 1f,
         label = "tokenAvatarAlpha",
     )
 
@@ -211,9 +255,9 @@ fun TokenCard(
                 CompactTokenCardContent(
                     token = token,
                     displayedCode = displayedCode,
-                    isActive = isActive,
-                    currentProgress = currentProgress,
-                    totalProgress = totalProgress,
+                    showTimer = showTimer,
+                    currentProgress = effectiveCurrentProgress,
+                    totalProgress = effectiveTotalProgress,
                     isHotpAdvanceEnabled = isHotpAdvanceEnabled,
                     isDragging = isDragging,
                     avatarAlpha = avatarAlpha,
@@ -233,8 +277,9 @@ fun TokenCard(
                     displayedCode = displayedCode,
                     placeholder = placeholder,
                     isActive = isActive,
-                    currentProgress = currentProgress,
-                    totalProgress = totalProgress,
+                    showTimer = showTimer,
+                    currentProgress = effectiveCurrentProgress,
+                    totalProgress = effectiveTotalProgress,
                     isHotpAdvanceEnabled = isHotpAdvanceEnabled,
                     isDragging = isDragging,
                     avatarAlpha = avatarAlpha,
@@ -250,7 +295,7 @@ fun TokenCard(
                 )
             }
 
-            if (isActive && tokenTimerStyle == TokenTimerStyle.PROGRESS_BAR) {
+            if (showTimer && tokenTimerStyle == TokenTimerStyle.PROGRESS_BAR) {
                 Box(
                     modifier = Modifier
                         .matchParentSize()
@@ -258,7 +303,7 @@ fun TokenCard(
                         .clip(progressBarClipShape),
                 ) {
                     OtpProgressBar(
-                        currentProgress = currentProgress,
+                        currentProgress = effectiveCurrentProgress,
                         modifier = Modifier
                             .align(Alignment.BottomStart)
                             .fillMaxWidth()
@@ -277,6 +322,7 @@ private fun StandardTokenCardContent(
     displayedCode: String?,
     placeholder: String,
     isActive: Boolean,
+    showTimer: Boolean,
     currentProgress: Int,
     totalProgress: Int,
     isHotpAdvanceEnabled: Boolean,
@@ -306,7 +352,7 @@ private fun StandardTokenCardContent(
             avatarSize = 64.dp,
             avatarAlpha = avatarAlpha,
             imageRefreshVersion = imageRefreshVersion,
-            showProgressRing = isActive && tokenTimerStyle == TokenTimerStyle.CIRCLE,
+            showProgressRing = showTimer && tokenTimerStyle == TokenTimerStyle.CIRCLE,
             currentProgress = currentProgress,
             totalProgress = totalProgress,
         )
@@ -405,7 +451,7 @@ private fun StandardTokenCardContent(
 private fun CompactTokenCardContent(
     token: OtpToken,
     displayedCode: String?,
-    isActive: Boolean,
+    showTimer: Boolean,
     currentProgress: Int,
     totalProgress: Int,
     isHotpAdvanceEnabled: Boolean,
@@ -435,7 +481,7 @@ private fun CompactTokenCardContent(
             avatarSize = 34.dp,
             avatarAlpha = avatarAlpha,
             imageRefreshVersion = imageRefreshVersion,
-            showProgressRing = isActive && tokenTimerStyle == TokenTimerStyle.CIRCLE,
+            showProgressRing = showTimer && tokenTimerStyle == TokenTimerStyle.CIRCLE,
             currentProgress = currentProgress,
             totalProgress = totalProgress,
         )
