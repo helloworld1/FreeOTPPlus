@@ -41,6 +41,7 @@ import org.fedorahosted.freeotp.ui.theme.FreeOtpTheme
 import org.fedorahosted.freeotp.ui.tokenlist.TokenListScreen
 import org.fedorahosted.freeotp.util.CopyToClipboardMode
 import org.fedorahosted.freeotp.util.ThemeMode
+import org.fedorahosted.freeotp.util.TokenCardStyle
 import org.fedorahosted.freeotp.util.TokenCodeGrouping
 import org.fedorahosted.freeotp.util.TokenQRCodeDecoder
 import org.fedorahosted.freeotp.util.TokenTimerStyle
@@ -85,6 +86,7 @@ fun FreeOtpApp(
     onRequestSort: (TokenSortOrder) -> Unit,
     onSelectThemeMode: (ThemeMode) -> Unit,
     onSelectTokenTimerStyle: (TokenTimerStyle) -> Unit,
+    onSelectTokenCardStyle: (TokenCardStyle) -> Unit,
     onSelectTokenCodeGrouping: (TokenCodeGrouping) -> Unit,
     onSelectAuthMode: (AuthMode) -> Unit,
     onSelectCopyToClipboardMode: (CopyToClipboardMode) -> Unit,
@@ -95,6 +97,7 @@ fun FreeOtpApp(
     val authState by viewModel.authStateFlow.collectAsStateWithLifecycle()
     val themeMode by viewModel.themeModeFlow.collectAsStateWithLifecycle()
     val tokenTimerStyle by viewModel.tokenTimerStyleFlow.collectAsStateWithLifecycle()
+    val tokenCardStyle by viewModel.tokenCardStyleFlow.collectAsStateWithLifecycle()
     val tokenCodeGrouping by viewModel.tokenCodeGroupingFlow.collectAsStateWithLifecycle()
     val authMode by viewModel.authModeFlow.collectAsStateWithLifecycle()
     val copyToClipboardMode by viewModel.copyToClipboardModeFlow.collectAsStateWithLifecycle()
@@ -207,6 +210,8 @@ fun FreeOtpApp(
                                 onSelectThemeMode = onSelectThemeMode,
                                 tokenTimerStyle = tokenTimerStyle,
                                 onSelectTokenTimerStyle = onSelectTokenTimerStyle,
+                                tokenCardStyle = tokenCardStyle,
+                                onSelectTokenCardStyle = onSelectTokenCardStyle,
                                 tokenCodeGrouping = tokenCodeGrouping,
                                 onSelectTokenCodeGrouping = onSelectTokenCodeGrouping,
                                 onSelectAuthMode = onSelectAuthMode,

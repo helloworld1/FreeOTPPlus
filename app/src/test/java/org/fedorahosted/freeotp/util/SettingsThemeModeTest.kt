@@ -210,6 +210,31 @@ class SettingsThemeModeTest {
     }
 
     @Test
+    fun tokenCardStyle_defaultsToStandardAndPersistsBothStylesWithUnknownFallback() {
+        val prefs = InMemorySharedPreferences()
+        val settings = Settings(prefs)
+
+        assertThat(settings.tokenCardStyle).isEqualTo(TokenCardStyle.STANDARD)
+        assertThat(settings.tokenCardStyleFlow.value).isEqualTo(TokenCardStyle.STANDARD)
+
+        settings.tokenCardStyle = TokenCardStyle.COMPACT
+        assertThat(settings.tokenCardStyle).isEqualTo(TokenCardStyle.COMPACT)
+        assertThat(settings.tokenCardStyleFlow.value).isEqualTo(TokenCardStyle.COMPACT)
+        assertThat(prefs.getString(TOKEN_CARD_STYLE_KEY, null)).isEqualTo("COMPACT")
+        assertThat(Settings(prefs).tokenCardStyle).isEqualTo(TokenCardStyle.COMPACT)
+
+        settings.tokenCardStyle = TokenCardStyle.STANDARD
+        assertThat(settings.tokenCardStyle).isEqualTo(TokenCardStyle.STANDARD)
+        assertThat(settings.tokenCardStyleFlow.value).isEqualTo(TokenCardStyle.STANDARD)
+        assertThat(prefs.getString(TOKEN_CARD_STYLE_KEY, null)).isEqualTo("STANDARD")
+
+        prefs.edit().putString(TOKEN_CARD_STYLE_KEY, "UNKNOWN_CARD_STYLE").apply()
+        settings.refreshFlows()
+        assertThat(settings.tokenCardStyle).isEqualTo(TokenCardStyle.STANDARD)
+        assertThat(settings.tokenCardStyleFlow.value).isEqualTo(TokenCardStyle.STANDARD)
+    }
+
+    @Test
     fun tokenCodeGrouping_defaultsToTwoGroupsAndPersistsAllThreeOptionsWithUnknownFallback() {
         val prefs = InMemorySharedPreferences()
         val settings = Settings(prefs)

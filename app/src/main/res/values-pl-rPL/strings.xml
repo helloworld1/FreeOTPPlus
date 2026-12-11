@@ -71,6 +71,9 @@
     <string name="token_timer_style">Styl licznika czasu</string>
     <string name="timer_style_circle">Okrąg</string>
     <string name="timer_style_progress_bar">Pasek postępu</string>
+    <string name="token_card_style">Styl tokenu</string>
+    <string name="card_style_standard">Standardowy</string>
+    <string name="card_style_compact">Kompaktowy</string>
     <string name="token_code_grouping">Grupowanie kodu</string>
     <string name="code_grouping_two_groups">Dwie grupy</string>
     <string name="code_grouping_three_groups">Trzy grupy</string>

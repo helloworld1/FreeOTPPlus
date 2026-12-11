@@ -13,6 +13,7 @@ import javax.inject.Singleton
 internal const val DARK_MODE_KEY = "darkMode"
 internal const val THEME_MODE_KEY = "themeMode"
 internal const val TOKEN_TIMER_STYLE_KEY = "tokenTimerStyle"
+internal const val TOKEN_CARD_STYLE_KEY = "tokenCardStyle"
 internal const val TOKEN_CODE_GROUPING_KEY = "tokenCodeGrouping"
 internal const val SELECTED_CATEGORY_KEY = "selectedCategory"
 internal const val ENABLE_BIOMETRIC_UNLOCK_KEY = "enableBiometricUnlock"
@@ -57,6 +58,17 @@ enum class TokenTimerStyle(val prefValue: String) {
     }
 }
 
+enum class TokenCardStyle(val prefValue: String) {
+    STANDARD("STANDARD"),
+    COMPACT("COMPACT");
+
+    companion object {
+        fun fromPrefValue(value: String): TokenCardStyle? {
+            return entries.firstOrNull { it.prefValue == value }
+        }
+    }
+}
+
 enum class TokenCodeGrouping(val prefValue: String) {
     TWO_GROUPS("TWO_GROUPS"),
     THREE_GROUPS("THREE_GROUPS"),
@@ -77,6 +89,9 @@ class Settings @Inject constructor(val sharedPreferences: SharedPreferences) {
     private val _tokenTimerStyleFlow = MutableStateFlow(readTokenTimerStyle())
     val tokenTimerStyleFlow: StateFlow<TokenTimerStyle> = _tokenTimerStyleFlow.asStateFlow()
 
+    private val _tokenCardStyleFlow = MutableStateFlow(readTokenCardStyle())
+    val tokenCardStyleFlow: StateFlow<TokenCardStyle> = _tokenCardStyleFlow.asStateFlow()
+
     private val _tokenCodeGroupingFlow = MutableStateFlow(readTokenCodeGrouping())
     val tokenCodeGroupingFlow: StateFlow<TokenCodeGrouping> = _tokenCodeGroupingFlow.asStateFlow()
 
@@ -94,6 +109,7 @@ class Settings @Inject constructor(val sharedPreferences: SharedPreferences) {
             null -> refreshFlows()
             THEME_MODE_KEY, DARK_MODE_KEY -> _themeModeFlow.value = readThemeMode()
             TOKEN_TIMER_STYLE_KEY -> _tokenTimerStyleFlow.value = readTokenTimerStyle()
+            TOKEN_CARD_STYLE_KEY -> _tokenCardStyleFlow.value = readTokenCardStyle()
             TOKEN_CODE_GROUPING_KEY -> _tokenCodeGroupingFlow.value = readTokenCodeGrouping()
             TokenCryptoManager.AUTH_MODE_KEY, TokenCryptoManager.REQUIRE_AUTHENTICATION_KEY ->
                 _authModeFlow.value = readAuthMode()
@@ -111,6 +127,7 @@ class Settings @Inject constructor(val sharedPreferences: SharedPreferences) {
     fun refreshFlows() {
         _themeModeFlow.value = readThemeMode()
         _tokenTimerStyleFlow.value = readTokenTimerStyle()
+        _tokenCardStyleFlow.value = readTokenCardStyle()
         _tokenCodeGroupingFlow.value = readTokenCodeGrouping()
         _authModeFlow.value = readAuthMode()
         _copyToClipboardModeFlow.value = readCopyToClipboardMode()
@@ -123,6 +140,14 @@ class Settings @Inject constructor(val sharedPreferences: SharedPreferences) {
             TokenTimerStyle.fromPrefValue(raw)?.let { return it }
         }
         return TokenTimerStyle.CIRCLE
+    }
+
+    private fun readTokenCardStyle(): TokenCardStyle {
+        val raw = sharedPreferences.getString(TOKEN_CARD_STYLE_KEY, null)
+        if (raw != null) {
+            TokenCardStyle.fromPrefValue(raw)?.let { return it }
+        }
+        return TokenCardStyle.STANDARD
     }
 
     private fun readTokenCodeGrouping(): TokenCodeGrouping {
@@ -196,6 +221,15 @@ class Settings @Inject constructor(val sharedPreferences: SharedPreferences) {
                 .putString(TOKEN_TIMER_STYLE_KEY, value.prefValue)
                 .apply()
             _tokenTimerStyleFlow.value = value
+        }
+
+    var tokenCardStyle: TokenCardStyle
+        get() = readTokenCardStyle()
+        set(value) {
+            sharedPreferences.edit()
+                .putString(TOKEN_CARD_STYLE_KEY, value.prefValue)
+                .apply()
+            _tokenCardStyleFlow.value = value
         }
 
     var tokenCodeGrouping: TokenCodeGrouping

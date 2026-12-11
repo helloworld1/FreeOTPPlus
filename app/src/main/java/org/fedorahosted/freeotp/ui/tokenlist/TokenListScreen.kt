@@ -114,6 +114,7 @@ import org.fedorahosted.freeotp.ui.components.UiTestTags
 import org.fedorahosted.freeotp.ui.theme.FreeOtpTheme
 import org.fedorahosted.freeotp.util.CopyToClipboardMode
 import org.fedorahosted.freeotp.util.ThemeMode
+import org.fedorahosted.freeotp.util.TokenCardStyle
 import org.fedorahosted.freeotp.util.TokenCodeGrouping
 import org.fedorahosted.freeotp.util.TokenTimerStyle
 
@@ -125,6 +126,7 @@ private enum class OverflowSubMenu {
     VISUAL,
     THEME,
     TOKEN_TIMER_STYLE,
+    TOKEN_CARD_STYLE,
     TOKEN_CODE_GROUPING,
     AUTH_MODE,
     COPY_TO_CLIPBOARD,
@@ -171,6 +173,8 @@ fun TokenListScreen(
     modifier: Modifier = Modifier,
     tokenTimerStyle: TokenTimerStyle = TokenTimerStyle.CIRCLE,
     onSelectTokenTimerStyle: (TokenTimerStyle) -> Unit = {},
+    tokenCardStyle: TokenCardStyle = TokenCardStyle.STANDARD,
+    onSelectTokenCardStyle: (TokenCardStyle) -> Unit = {},
     tokenCodeGrouping: TokenCodeGrouping = TokenCodeGrouping.TWO_GROUPS,
     onSelectTokenCodeGrouping: (TokenCodeGrouping) -> Unit = {},
     onAdvanceHotp: (OtpToken) -> Unit = onTokenCardClick,
@@ -416,6 +420,7 @@ fun TokenListScreen(
                                 currentSubMenu = currentSubMenu,
                                 themeMode = themeMode,
                                 tokenTimerStyle = tokenTimerStyle,
+                                tokenCardStyle = tokenCardStyle,
                                 tokenCodeGrouping = tokenCodeGrouping,
                                 authMode = authMode,
                                 copyToClipboardMode = copyToClipboardMode,
@@ -464,6 +469,10 @@ fun TokenListScreen(
                                 onSelectTokenTimerStyle = { style ->
                                     closeMenu()
                                     onSelectTokenTimerStyle(style)
+                                },
+                                onSelectTokenCardStyle = { style ->
+                                    closeMenu()
+                                    onSelectTokenCardStyle(style)
                                 },
                                 onSelectTokenCodeGrouping = { grouping ->
                                     closeMenu()
@@ -545,6 +554,8 @@ fun TokenListScreen(
                 }
             }
         } else {
+            val cardShape = tokenCardShape(tokenCardStyle)
+            val gridVerticalSpacing = if (tokenCardStyle == TokenCardStyle.COMPACT) 6.dp else 10.dp
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(minSize = 320.dp),
                 state = gridState,
@@ -555,7 +566,7 @@ fun TokenListScreen(
                     bottom = 96.dp,
                 ),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(gridVerticalSpacing),
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
@@ -590,6 +601,7 @@ fun TokenListScreen(
                         imageRefreshVersion = imageRefreshVersion,
                         isDragging = isDragging,
                         tokenTimerStyle = tokenTimerStyle,
+                        tokenCardStyle = tokenCardStyle,
                         tokenCodeGrouping = tokenCodeGrouping,
                         allowCopyWhenRevealed = copyToClipboardMode != CopyToClipboardMode.OFF,
                         onCardClick = onTokenCardClick,
@@ -623,7 +635,7 @@ fun TokenListScreen(
                                 scaleX = dragScale
                                 scaleY = dragScale
                                 shadowElevation = dragElevation.toPx()
-                                shape = TokenCardShape
+                                shape = cardShape
                                 clip = false
                             },
                     )
@@ -957,6 +969,7 @@ private fun TokenListOverflowMenu(
     currentSubMenu: OverflowSubMenu,
     themeMode: ThemeMode,
     tokenTimerStyle: TokenTimerStyle,
+    tokenCardStyle: TokenCardStyle,
     tokenCodeGrouping: TokenCodeGrouping,
     authMode: AuthMode,
     copyToClipboardMode: CopyToClipboardMode,
@@ -973,6 +986,7 @@ private fun TokenListOverflowMenu(
     onRequestSort: (TokenSortOrder) -> Unit,
     onSelectThemeMode: (ThemeMode) -> Unit,
     onSelectTokenTimerStyle: (TokenTimerStyle) -> Unit,
+    onSelectTokenCardStyle: (TokenCardStyle) -> Unit,
     onSelectTokenCodeGrouping: (TokenCodeGrouping) -> Unit,
     onSelectAuthMode: (AuthMode) -> Unit,
     onSelectCopyToClipboardMode: (CopyToClipboardMode) -> Unit,
@@ -1149,6 +1163,16 @@ private fun TokenListOverflowMenu(
                     onClick = { onSubMenuChange(OverflowSubMenu.TOKEN_TIMER_STYLE) },
                 )
                 DropdownMenuItem(
+                    text = { Text(text = stringResource(R.string.token_card_style)) },
+                    leadingIcon = {
+                        Icon(painter = painterResource(R.drawable.ic_token_style_24px), contentDescription = null)
+                    },
+                    trailingIcon = {
+                        Icon(painter = painterResource(R.drawable.ic_chevron_right_24px), contentDescription = null)
+                    },
+                    onClick = { onSubMenuChange(OverflowSubMenu.TOKEN_CARD_STYLE) },
+                )
+                DropdownMenuItem(
                     text = { Text(text = stringResource(R.string.token_code_grouping)) },
                     leadingIcon = {
                         Icon(painter = painterResource(R.drawable.ic_code_grouping_24px), contentDescription = null)
@@ -1196,6 +1220,23 @@ private fun TokenListOverflowMenu(
                     titleRes = R.string.timer_style_progress_bar,
                     selected = tokenTimerStyle == TokenTimerStyle.PROGRESS_BAR,
                     onClick = { onSelectTokenTimerStyle(TokenTimerStyle.PROGRESS_BAR) },
+                )
+            }
+
+            OverflowSubMenu.TOKEN_CARD_STYLE -> {
+                SubMenuHeader(
+                    titleRes = R.string.token_card_style,
+                    onBack = { onSubMenuChange(OverflowSubMenu.VISUAL) },
+                )
+                SubMenuRadioItem(
+                    titleRes = R.string.card_style_standard,
+                    selected = tokenCardStyle == TokenCardStyle.STANDARD,
+                    onClick = { onSelectTokenCardStyle(TokenCardStyle.STANDARD) },
+                )
+                SubMenuRadioItem(
+                    titleRes = R.string.card_style_compact,
+                    selected = tokenCardStyle == TokenCardStyle.COMPACT,
+                    onClick = { onSelectTokenCardStyle(TokenCardStyle.COMPACT) },
                 )
             }
 

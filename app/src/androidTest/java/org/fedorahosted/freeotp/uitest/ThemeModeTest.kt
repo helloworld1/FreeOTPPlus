@@ -6,8 +6,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -23,6 +26,7 @@ import org.fedorahosted.freeotp.data.OtpTokenFactory
 import org.fedorahosted.freeotp.data.OtpTokenType
 import org.fedorahosted.freeotp.ui.MainActivity
 import org.fedorahosted.freeotp.ui.components.UiTestTags
+import org.fedorahosted.freeotp.ui.tokenlist.TokenCardConfig
 import org.fedorahosted.freeotp.uitest.TestWaitUtil.awaitNodeDisplayed
 import org.fedorahosted.freeotp.uitest.TestWaitUtil.awaitTagDisplayed
 import org.fedorahosted.freeotp.uitest.TestWaitUtil.awaitTextDisplayed
@@ -30,9 +34,11 @@ import org.fedorahosted.freeotp.uitest.TestWaitUtil.openOverflowMenu
 import org.fedorahosted.freeotp.util.DARK_MODE_KEY
 import org.fedorahosted.freeotp.util.Settings
 import org.fedorahosted.freeotp.util.THEME_MODE_KEY
+import org.fedorahosted.freeotp.util.TOKEN_CARD_STYLE_KEY
 import org.fedorahosted.freeotp.util.TOKEN_CODE_GROUPING_KEY
 import org.fedorahosted.freeotp.util.TOKEN_TIMER_STYLE_KEY
 import org.fedorahosted.freeotp.util.ThemeMode
+import org.fedorahosted.freeotp.util.TokenCardStyle
 import org.fedorahosted.freeotp.util.TokenCodeGrouping
 import org.fedorahosted.freeotp.util.TokenTimerStyle
 import org.junit.After
@@ -58,6 +64,7 @@ class ThemeModeTest {
             .remove(THEME_MODE_KEY)
             .remove(DARK_MODE_KEY)
             .remove(TOKEN_TIMER_STYLE_KEY)
+            .remove(TOKEN_CARD_STYLE_KEY)
             .remove(TOKEN_CODE_GROUPING_KEY)
             .commit()
         getInstrumentation().runOnMainSync {
@@ -474,6 +481,220 @@ class ThemeModeTest {
         }
     }
 
+    @Test
+    fun testTokenCardStyleSwitchBetweenStandardAndCompact() {
+        val context = getInstrumentation().targetContext
+        val density = context.resources.displayMetrics.density
+        @Suppress("DEPRECATION")
+        val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+        prefs.edit()
+            .remove(TOKEN_CARD_STYLE_KEY)
+            .remove(TOKEN_TIMER_STYLE_KEY)
+            .remove(TOKEN_CODE_GROUPING_KEY)
+            .commit()
+
+        TokenCardConfig.hotpCooldownMsOverride = 300L
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                var totpId = 0L
+                var hotpId = 0L
+                var eightDigitId = 0L
+                var unrevealedId = 0L
+                scenario.onActivity { activity ->
+                    runBlocking {
+                        activity.otpTokenDatabase.otpTokenDao().deleteAll()
+                        totpId = activity.otpTokenDatabase.otpTokenDao().insert(
+                            OtpTokenFactory.create(
+                                type = OtpTokenType.TOTP,
+                                issuer = "CompactTotp",
+                                label = "alice.very.long.account@example.com",
+                                secret = "JBSWY3DPEHPK3PXP",
+                                digits = 6,
+                            )
+                        )
+                        hotpId = activity.otpTokenDatabase.otpTokenDao().insert(
+                            OtpTokenFactory.create(
+                                type = OtpTokenType.HOTP,
+                                issuer = "CompactHotp",
+                                label = "bob@example.com",
+                                secret = "JBSWY3DPEHPK3PXP",
+                                digits = 6,
+                                initialCounter = 42L,
+                            )
+                        )
+                        eightDigitId = activity.otpTokenDatabase.otpTokenDao().insert(
+                            OtpTokenFactory.create(
+                                type = OtpTokenType.TOTP,
+                                issuer = "CompactEight",
+                                label = "eight@example.com",
+                                secret = "JBSWY3DPEHPK3PXP",
+                                digits = 8,
+                            )
+                        )
+                        unrevealedId = activity.otpTokenDatabase.otpTokenDao().insert(
+                            OtpTokenFactory.create(
+                                type = OtpTokenType.TOTP,
+                                issuer = "CompactIdle",
+                                label = "idle@example.com",
+                                secret = "JBSWY3DPEHPK3PXP",
+                                digits = 6,
+                            )
+                        )
+                    }
+                }
+
+                try {
+                    composeRule.awaitTagDisplayed(UiTestTags.tokenCardTag(totpId))
+                    composeRule.awaitTagDisplayed(UiTestTags.tokenCardTag(hotpId))
+
+                    // 1. Default in Visual -> Token style is Standard
+                    openTokenCardStyleSubmenu()
+                    assertRadioChecked(R.string.card_style_standard, true)
+                    assertRadioChecked(R.string.card_style_compact, false)
+
+                    // Back from Token style returns to Visual submenu
+                    composeRule.onNodeWithText(string(R.string.token_card_style)).performClick()
+                    composeRule.awaitTextDisplayed(string(R.string.visual))
+                    composeRule.awaitTextDisplayed(string(R.string.theme))
+                    composeRule.awaitTextDisplayed(string(R.string.token_timer_style))
+                    composeRule.awaitTextDisplayed(string(R.string.token_card_style))
+                    composeRule.awaitTextDisplayed(string(R.string.token_code_grouping))
+                    composeRule.onNode(radioRowMatcher(R.string.card_style_standard)).assertDoesNotExist()
+
+                    // Select Standard explicitly to close menu
+                    composeRule.onNodeWithText(string(R.string.token_card_style)).performClick()
+                    composeRule.awaitNodeDisplayed(radioRowMatcher(R.string.card_style_standard))
+                    composeRule.onNode(radioRowMatcher(R.string.card_style_standard)).performClick()
+
+                    val standardHeight = composeRule.onNodeWithTag(UiTestTags.tokenCardTag(totpId))
+                        .fetchSemanticsNode().boundsInRoot.height
+                    assertThat(readTokenCodeText(totpId)).isEqualTo("--- ---")
+
+                    // 2. Switch to Compact -> shorter height, placeholder hidden while inactive, HOTP counter visible
+                    openTokenCardStyleSubmenu()
+                    composeRule.onNode(radioRowMatcher(R.string.card_style_compact)).performClick()
+                    composeRule.waitUntil(5_000L) {
+                        val h = composeRule.onNodeWithTag(UiTestTags.tokenCardTag(totpId))
+                            .fetchSemanticsNode().boundsInRoot.height
+                        standardHeight - h >= 25f * density
+                    }
+
+                    scenario.onActivity { activity ->
+                        assertThat(activity.settings.tokenCardStyle).isEqualTo(TokenCardStyle.COMPACT)
+                    }
+
+                    val compactHeight = composeRule.onNodeWithTag(UiTestTags.tokenCardTag(totpId))
+                        .fetchSemanticsNode().boundsInRoot.height
+                    assertThat(standardHeight - compactHeight).isAtLeast(25f * density)
+                    composeRule.onNodeWithTag(UiTestTags.tokenCodeTag(totpId), useUnmergedTree = true)
+                        .assertDoesNotExist()
+                    composeRule.onNodeWithText("CompactTotp").assertIsDisplayed()
+                    composeRule.onNodeWithTag(UiTestTags.tokenCounterContainerTag(hotpId), useUnmergedTree = true)
+                        .assertIsDisplayed()
+                    composeRule.onNodeWithTag(UiTestTags.tokenCounterValueTag(hotpId), useUnmergedTree = true)
+                        .assertTextEquals("42")
+
+                    // 3. Reveal TOTP in Compact mode -> code appears on right, Circle timer works, zero height jump
+                    composeRule.onNodeWithTag(UiTestTags.tokenCardTag(totpId)).performClick()
+                    composeRule.awaitTagDisplayed(UiTestTags.tokenCodeTag(totpId), useUnmergedTree = true)
+                    composeRule.awaitTagDisplayed(UiTestTags.tokenProgressRingTag(totpId), useUnmergedTree = true)
+                    assertThat(readTokenCodeText(totpId)).matches("""^\d{3} \d{3}$""")
+                    val revealedTotpHeight = composeRule.onNodeWithTag(UiTestTags.tokenCardTag(totpId))
+                        .fetchSemanticsNode().boundsInRoot.height
+                    assertThat(revealedTotpHeight).isWithin(2f).of(compactHeight)
+
+                    // 4. Reveal HOTP in Compact mode -> code stacks above compact # counter pill with zero height jump
+                    composeRule.onNodeWithTag(UiTestTags.tokenCardTag(hotpId)).performClick()
+                    composeRule.awaitTagDisplayed(UiTestTags.tokenCodeTag(hotpId), useUnmergedTree = true)
+                    composeRule.waitUntil(5_000L) {
+                        runCatching {
+                            composeRule.onNodeWithTag(UiTestTags.tokenCounterValueTag(hotpId), useUnmergedTree = true)
+                                .assertTextEquals("43")
+                            true
+                        }.getOrDefault(false)
+                    }
+                    val revealedHotpHeight = composeRule.onNodeWithTag(UiTestTags.tokenCardTag(hotpId))
+                        .fetchSemanticsNode().boundsInRoot.height
+                    assertThat(revealedHotpHeight).isWithin(2f).of(compactHeight)
+
+                    val hotpCodeBounds = composeRule.onNodeWithTag(UiTestTags.tokenCodeTag(hotpId), useUnmergedTree = true)
+                        .fetchSemanticsNode().boundsInRoot
+                    val hotpCounterBounds = composeRule.onNodeWithTag(UiTestTags.tokenCounterContainerTag(hotpId), useUnmergedTree = true)
+                        .fetchSemanticsNode().boundsInRoot
+                    assertThat(hotpCounterBounds.top).isAtLeast(hotpCodeBounds.bottom - 2f)
+
+                    // Counter respects cooldown then re-enables and advances counter on tap
+                    composeRule.onNodeWithTag(UiTestTags.tokenCounterContainerTag(hotpId), useUnmergedTree = true)
+                        .assertIsNotEnabled()
+                    composeRule.waitUntil(5_000L) {
+                        runCatching {
+                            composeRule.onNodeWithTag(UiTestTags.tokenCounterContainerTag(hotpId), useUnmergedTree = true)
+                                .assertIsEnabled()
+                            true
+                        }.getOrDefault(false)
+                    }
+                    composeRule.onNodeWithTag(UiTestTags.tokenCounterContainerTag(hotpId), useUnmergedTree = true)
+                        .performClick()
+                    composeRule.waitUntil(5_000L) {
+                        runCatching {
+                            composeRule.onNodeWithTag(UiTestTags.tokenCounterValueTag(hotpId), useUnmergedTree = true)
+                                .assertTextEquals("44")
+                            true
+                        }.getOrDefault(false)
+                    }
+
+                    // 5. Reveal 8-digit TOTP in Compact mode -> fits cleanly before overflow menu button
+                    composeRule.onNodeWithTag(UiTestTags.tokenCardTag(eightDigitId)).performClick()
+                    composeRule.awaitTagDisplayed(UiTestTags.tokenCodeTag(eightDigitId), useUnmergedTree = true)
+                    assertThat(readTokenCodeText(eightDigitId)).matches("""^\d{4} \d{4}$""")
+                    val eightCodeBounds = composeRule.onNodeWithTag(UiTestTags.tokenCodeTag(eightDigitId), useUnmergedTree = true)
+                        .fetchSemanticsNode().boundsInRoot
+                    val eightMenuBounds = composeRule.onNodeWithTag(UiTestTags.tokenMenuButtonTag(eightDigitId), useUnmergedTree = true)
+                        .fetchSemanticsNode().boundsInRoot
+                    assertThat(eightCodeBounds.right).isAtMost(eightMenuBounds.left + 1f)
+
+                    // 6. Progress bar timer style works cleanly in Compact mode with zero height change
+                    openTimerStyleSubmenu()
+                    composeRule.onNode(radioRowMatcher(R.string.timer_style_progress_bar)).performClick()
+                    composeRule.awaitTagDisplayed(UiTestTags.tokenProgressBarTag(totpId), useUnmergedTree = true)
+                    val compactCardBounds = composeRule.onNodeWithTag(UiTestTags.tokenCardTag(totpId))
+                        .fetchSemanticsNode().boundsInRoot
+                    val compactBarBounds = composeRule.onNodeWithTag(UiTestTags.tokenProgressBarTag(totpId), useUnmergedTree = true)
+                        .fetchSemanticsNode().boundsInRoot
+                    assertThat(compactCardBounds.height).isWithin(2f).of(compactHeight)
+                    assertThat(compactCardBounds.bottom - compactBarBounds.bottom).isAtMost(4f * density)
+
+                    // 7. Persists across Activity recreation
+                    scenario.recreate()
+                    composeRule.awaitTagDisplayed(UiTestTags.tokenCardTag(totpId))
+                    val recreatedHeight = composeRule.onNodeWithTag(UiTestTags.tokenCardTag(totpId))
+                        .fetchSemanticsNode().boundsInRoot.height
+                    assertThat(recreatedHeight).isWithin(2f).of(compactHeight)
+                    openTokenCardStyleSubmenu()
+                    assertRadioChecked(R.string.card_style_standard, false)
+                    assertRadioChecked(R.string.card_style_compact, true)
+
+                    // 8. Switch back to Standard -> restores standard height and unrevealed placeholder
+                    composeRule.onNode(radioRowMatcher(R.string.card_style_standard)).performClick()
+                    composeRule.waitUntil(5_000L) {
+                        val h = composeRule.onNodeWithTag(UiTestTags.tokenCardTag(totpId))
+                            .fetchSemanticsNode().boundsInRoot.height
+                        kotlin.math.abs(h - standardHeight) <= 2f
+                    }
+                    assertThat(readTokenCodeText(unrevealedId)).isEqualTo("--- ---")
+                } finally {
+                    scenario.onActivity { activity ->
+                        runBlocking {
+                            activity.otpTokenDatabase.otpTokenDao().deleteAll()
+                        }
+                    }
+                }
+            }
+        } finally {
+            TokenCardConfig.hotpCooldownMsOverride = null
+        }
+    }
+
     private fun readTokenCodeText(tokenId: Long): String {
         val node = composeRule.onNodeWithTag(
             UiTestTags.tokenCodeTag(tokenId),
@@ -489,6 +710,15 @@ class ThemeModeTest {
         composeRule.awaitTextDisplayed(string(R.string.token_code_grouping))
         composeRule.onNodeWithText(string(R.string.token_code_grouping)).performClick()
         composeRule.awaitNodeDisplayed(radioRowMatcher(R.string.code_grouping_two_groups))
+    }
+
+    private fun openTokenCardStyleSubmenu() {
+        composeRule.openOverflowMenu()
+        composeRule.awaitTextDisplayed(string(R.string.visual))
+        composeRule.onNodeWithText(string(R.string.visual)).performClick()
+        composeRule.awaitTextDisplayed(string(R.string.token_card_style))
+        composeRule.onNodeWithText(string(R.string.token_card_style)).performClick()
+        composeRule.awaitNodeDisplayed(radioRowMatcher(R.string.card_style_standard))
     }
 
     private fun openTimerStyleSubmenu() {

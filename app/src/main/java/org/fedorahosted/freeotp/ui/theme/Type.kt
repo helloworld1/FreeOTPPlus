@@ -37,3 +37,43 @@ val OtpCodeCompactTextStyle = TextStyle(
     letterSpacing = 0.03.em,
     textDirection = TextDirection.Ltr,
 )
+
+val OtpCodeCompactRowTextStyle = TextStyle(
+    fontFamily = FontFamily.Monospace,
+    fontWeight = FontWeight.Bold,
+    fontSize = 20.sp,
+    lineHeight = 24.sp,
+    fontFeatureSettings = "tnum",
+    letterSpacing = 0.03.em,
+    textDirection = TextDirection.Ltr,
+)
+
+val OtpCodeCompactRowDenseTextStyle = TextStyle(
+    fontFamily = FontFamily.Monospace,
+    fontWeight = FontWeight.Bold,
+    fontSize = 18.sp,
+    lineHeight = 22.sp,
+    fontFeatureSettings = "tnum",
+    letterSpacing = 0.02.em,
+    textDirection = TextDirection.Ltr,
+)
+
+val OtpCodeCompactHotpTextStyle = TextStyle(
+    fontFamily = FontFamily.Monospace,
+    fontWeight = FontWeight.Bold,
+    fontSize = 19.sp,
+    lineHeight = 22.sp,
+    fontFeatureSettings = "tnum",
+    letterSpacing = 0.03.em,
+    textDirection = TextDirection.Ltr,
+)
+
+val OtpCodeCompactHotpDenseTextStyle = TextStyle(
+    fontFamily = FontFamily.Monospace,
+    fontWeight = FontWeight.Bold,
+    fontSize = 17.sp,
+    lineHeight = 20.sp,
+    fontFeatureSettings = "tnum",
+    letterSpacing = 0.02.em,
+    textDirection = TextDirection.Ltr,
+)

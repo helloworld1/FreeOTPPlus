@@ -71,6 +71,9 @@
     <string name="token_timer_style">Estil del temporitzador</string>
     <string name="timer_style_circle">Cercle</string>
     <string name="timer_style_progress_bar">Barra de progrés</string>
+    <string name="token_card_style">Estil del token</string>
+    <string name="card_style_standard">Estàndard</string>
+    <string name="card_style_compact">Compacte</string>
     <string name="token_code_grouping">Agrupació del codi</string>
     <string name="code_grouping_two_groups">Dos grups</string>
     <string name="code_grouping_three_groups">Tres grups</string>

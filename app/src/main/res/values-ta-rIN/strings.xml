@@ -71,6 +71,9 @@
     <string name="token_timer_style">நேரங்காட்டி பாணி</string>
     <string name="timer_style_circle">வட்டம்</string>
     <string name="timer_style_progress_bar">முன்னேற்றப் பட்டை</string>
+    <string name="token_card_style">டோக்கன் பாணி</string>
+    <string name="card_style_standard">நிலையான</string>
+    <string name="card_style_compact">சுருக்கமான</string>
     <string name="token_code_grouping">குறியீடு குழுவாக்கம்</string>
     <string name="code_grouping_two_groups">இரண்டு குழுக்கள்</string>
     <string name="code_grouping_three_groups">மூன்று குழுக்கள்</string>

@@ -48,10 +48,11 @@ fun OtpProgressRing(
     val outerBaseColor = if (outerPercent > 25 || totalProgress <= 0) primaryColor else errorColor
 
     Canvas(modifier = modifier) {
-        val outerStrokePx = 3.5.dp.toPx()
-        val innerEdgeStrokePx = 2.dp.toPx()
-        val outerPaddingPx = 5.dp.toPx()
-        val innerPaddingPx = 15.dp.toPx()
+        val minDim = size.minDimension
+        val outerStrokePx = (minDim * (3.5f / 80f)).coerceAtLeast(2.dp.toPx())
+        val innerEdgeStrokePx = (minDim * (2f / 80f)).coerceAtLeast(1.25.dp.toPx())
+        val outerPaddingPx = minDim * (5f / 80f)
+        val innerPaddingPx = minDim * (15f / 80f)
 
         // 1. Inner filled pie sweep + edge stroke
         val innerInset = innerPaddingPx + innerEdgeStrokePx / 2f
@@ -129,6 +130,21 @@ private fun OtpProgressRingExpiringDarkPreview() {
                 totalProgress = 180,
                 isHotp = false,
                 modifier = Modifier.size(84.dp),
+            )
+        }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun OtpProgressRingCompactPreview() {
+    FreeOtpTheme(themeMode = ThemeMode.LIGHT) {
+        Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.padding(8.dp)) {
+            OtpProgressRing(
+                currentProgress = 680,
+                totalProgress = 840,
+                isHotp = false,
+                modifier = Modifier.size(44.dp),
             )
         }
     }

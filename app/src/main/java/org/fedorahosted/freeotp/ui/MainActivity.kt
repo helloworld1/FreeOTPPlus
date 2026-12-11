@@ -356,6 +356,9 @@ class MainActivity : AppCompatActivity() {
                 onSelectTokenTimerStyle = { style ->
                     settings.tokenTimerStyle = style
                 },
+                onSelectTokenCardStyle = { style ->
+                    settings.tokenCardStyle = style
+                },
                 onSelectTokenCodeGrouping = { grouping ->
                     settings.tokenCodeGrouping = grouping
                 },
