@@ -75,8 +75,8 @@
     <string name="card_style_standard">Standar</string>
     <string name="card_style_compact">Ringkas</string>
     <string name="token_reveal_mode">Tampilan token</string>
-    <string name="reveal_mode_tap">Ketuk untuk menampilkan</string>
-    <string name="reveal_mode_always">Selalu tampilkan</string>
+    <string name="reveal_mode_tap">Ketuk untuk menampilkan TOTP</string>
+    <string name="reveal_mode_always">Selalu tampilkan TOTP</string>
     <string name="token_code_grouping">Pengelompokan kode</string>
     <string name="code_grouping_two_groups">Dua grup</string>
     <string name="code_grouping_three_groups">Tiga grup</string>

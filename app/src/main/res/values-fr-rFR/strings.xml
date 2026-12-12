@@ -75,8 +75,8 @@
     <string name="card_style_standard">Standard</string>
     <string name="card_style_compact">Compact</string>
     <string name="token_reveal_mode">Affichage des jetons</string>
-    <string name="reveal_mode_tap">Appuyer pour afficher</string>
-    <string name="reveal_mode_always">Toujours afficher</string>
+    <string name="reveal_mode_tap">Appuyer pour afficher TOTP</string>
+    <string name="reveal_mode_always">Toujours afficher TOTP</string>
     <string name="token_code_grouping">Regroupement du code</string>
     <string name="code_grouping_two_groups">Deux groupes</string>
     <string name="code_grouping_three_groups">Trois groupes</string>

@@ -75,8 +75,8 @@
     <string name="card_style_standard">Стандартний</string>
     <string name="card_style_compact">Компактний</string>
     <string name="token_reveal_mode">Показ токенів</string>
-    <string name="reveal_mode_tap">Торкніться, щоб показати</string>
-    <string name="reveal_mode_always">Показувати завжди</string>
+    <string name="reveal_mode_tap">Торкніться, щоб показати TOTP</string>
+    <string name="reveal_mode_always">Завжди показувати TOTP</string>
     <string name="token_code_grouping">Групування коду</string>
     <string name="code_grouping_two_groups">Дві групи</string>
     <string name="code_grouping_three_groups">Три групи</string>

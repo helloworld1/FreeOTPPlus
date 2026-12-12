@@ -75,8 +75,8 @@
     <string name="card_style_standard">நிலையான</string>
     <string name="card_style_compact">சுருக்கமான</string>
     <string name="token_reveal_mode">டோக்கன் காட்சி</string>
-    <string name="reveal_mode_tap">காட்ட தட்டவும்</string>
-    <string name="reveal_mode_always">எப்போதும் காட்டு</string>
+    <string name="reveal_mode_tap">TOTP காட்ட தட்டவும்</string>
+    <string name="reveal_mode_always">எப்போதும் TOTP காட்டு</string>
     <string name="token_code_grouping">குறியீடு குழுவாக்கம்</string>
     <string name="code_grouping_two_groups">இரண்டு குழுக்கள்</string>
     <string name="code_grouping_three_groups">மூன்று குழுக்கள்</string>

@@ -75,8 +75,8 @@
     <string name="card_style_standard">Standaard</string>
     <string name="card_style_compact">Kompak</string>
     <string name="token_reveal_mode">Kentekenvertoning</string>
-    <string name="reveal_mode_tap">Tik om te wys</string>
-    <string name="reveal_mode_always">Wys altyd</string>
+    <string name="reveal_mode_tap">Tik om TOTP te wys</string>
+    <string name="reveal_mode_always">Wys TOTP altyd</string>
     <string name="token_code_grouping">Kodegroepering</string>
     <string name="code_grouping_two_groups">Twee groepe</string>
     <string name="code_grouping_three_groups">Drie groepe</string>

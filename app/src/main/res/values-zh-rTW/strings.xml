@@ -75,8 +75,8 @@
     <string name="card_style_standard">標準</string>
     <string name="card_style_compact">精簡</string>
     <string name="token_reveal_mode">權杖顯示</string>
-    <string name="reveal_mode_tap">輕觸顯示</string>
-    <string name="reveal_mode_always">始終顯示</string>
+    <string name="reveal_mode_tap">輕觸顯示 TOTP</string>
+    <string name="reveal_mode_always">始終顯示 TOTP</string>
     <string name="token_code_grouping">驗證碼分組</string>
     <string name="code_grouping_two_groups">兩組</string>
     <string name="code_grouping_three_groups">三組</string>

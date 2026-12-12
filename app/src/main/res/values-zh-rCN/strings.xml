@@ -75,8 +75,8 @@
     <string name="card_style_standard">标准</string>
     <string name="card_style_compact">紧凑</string>
     <string name="token_reveal_mode">令牌显示</string>
-    <string name="reveal_mode_tap">点击显示</string>
-    <string name="reveal_mode_always">始终显示</string>
+    <string name="reveal_mode_tap">点击显示 TOTP</string>
+    <string name="reveal_mode_always">始终显示 TOTP</string>
     <string name="token_code_grouping">验证码分组</string>
     <string name="code_grouping_two_groups">两组</string>
     <string name="code_grouping_three_groups">三组</string>

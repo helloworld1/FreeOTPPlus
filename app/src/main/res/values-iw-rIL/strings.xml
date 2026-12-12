@@ -75,8 +75,8 @@
     <string name="card_style_standard">רגיל</string>
     <string name="card_style_compact">קומפקטי</string>
     <string name="token_reveal_mode">חשיפת אסימונים</string>
-    <string name="reveal_mode_tap">הקש לחשיפה</string>
-    <string name="reveal_mode_always">חשוף תמיד</string>
+    <string name="reveal_mode_tap">הקש לחשיפת TOTP</string>
+    <string name="reveal_mode_always">חשוף TOTP תמיד</string>
     <string name="token_code_grouping">קיבוץ קוד</string>
     <string name="code_grouping_two_groups">שתי קבוצות</string>
     <string name="code_grouping_three_groups">שלוש קבוצות</string>

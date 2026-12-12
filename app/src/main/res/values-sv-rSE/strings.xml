@@ -75,8 +75,8 @@
     <string name="card_style_standard">Standard</string>
     <string name="card_style_compact">Kompakt</string>
     <string name="token_reveal_mode">Visa token</string>
-    <string name="reveal_mode_tap">Tryck för att visa</string>
-    <string name="reveal_mode_always">Visa alltid</string>
+    <string name="reveal_mode_tap">Tryck för att visa TOTP</string>
+    <string name="reveal_mode_always">Visa alltid TOTP</string>
     <string name="token_code_grouping">Kodgruppering</string>
     <string name="code_grouping_two_groups">Två grupper</string>
     <string name="code_grouping_three_groups">Tre grupper</string>
