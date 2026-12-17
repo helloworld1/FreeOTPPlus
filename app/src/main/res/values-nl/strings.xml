@@ -9,6 +9,8 @@
     <string name="no_matching_tokens">Geen overeenkomende tokens gevonden.</string>
     <string name="add_token">Token toevoegen</string>
     <string name="scan_qr_code">QR-code scannen</string>
+    <string name="pick_image_file">QR-afbeeldingsbestand kiezen</string>
+    <string name="no_qr_code_found">Geen QR-code gevonden in afbeelding</string>
     <string name="paste_key_uri">Sleutel-URI plakken</string>
     <string name="invalid_clipboard_key_uri">Klembord bevat geen geldige sleutel-URI</string>
     <string name="interval">Interval</string>

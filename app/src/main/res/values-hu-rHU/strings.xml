@@ -9,6 +9,8 @@
     <string name="no_matching_tokens">Nem található egyező token.</string>
     <string name="add_token">Token hozzáadása</string>
     <string name="scan_qr_code">QR-kód beolvasása</string>
+    <string name="pick_image_file">QR-képfájl kiválasztása</string>
+    <string name="no_qr_code_found">Nem található QR-kód a képen</string>
     <string name="paste_key_uri">Kulcs URI beillesztése</string>
     <string name="invalid_clipboard_key_uri">A vágólap nem tartalmaz érvényes kulcs URI-t</string>
     <string name="interval">Időköz</string>

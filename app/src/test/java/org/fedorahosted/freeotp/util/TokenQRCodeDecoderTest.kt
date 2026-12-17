@@ -279,6 +279,116 @@ class TokenQRCodeDecoderTest {
         }
     }
 
+    @Test
+    fun parseQRCodeFromArgb_decodesStandardBlackOnWhiteQrImage() {
+        val decoder = TokenQRCodeDecoder(QRCodeReader())
+        val size = 320
+        val argb = renderQrArgb(sampleUriA, size, size, foreground = 0xFF000000.toInt(), background = 0xFFFFFFFF.toInt())
+
+        assertThat(decoder.parseQRCodeFromArgb(size, size, argb)).isEqualTo(sampleUriA)
+    }
+
+    @Test
+    fun parseQRCodeFromArgb_decodesBlackOnTransparentPngQrImage() {
+        val decoder = TokenQRCodeDecoder(QRCodeReader())
+        val size = 320
+        val argb = renderQrArgb(sampleUriA, size, size, foreground = 0xFF000000.toInt(), background = 0x00000000)
+
+        assertThat(decoder.parseQRCodeFromArgb(size, size, argb)).isEqualTo(sampleUriA)
+    }
+
+    @Test
+    fun parseQRCodeFromArgb_decodesWhiteOnTransparentPngQrImage() {
+        val decoder = TokenQRCodeDecoder(QRCodeReader())
+        val size = 320
+        val argb = renderQrArgb(sampleUriB, size, size, foreground = 0xFFFFFFFF.toInt(), background = 0x00000000)
+
+        assertThat(decoder.parseQRCodeFromArgb(size, size, argb)).isEqualTo(sampleUriB)
+    }
+
+    @Test
+    fun parseQRCodeFromArgb_decodesInvertedDarkModeQrWithUtf8Payload() {
+        val decoder = TokenQRCodeDecoder(QRCodeReader())
+        val utf8Uri = "otpauth://totp/Caf%C3%A9%20Br%C3%BBl%C3%A9e:alice@example.com?secret=JBSWY3DPEHPK3PXP&issuer=Caf%C3%A9"
+        val size = 320
+        val argb = renderQrArgb(utf8Uri, size, size, foreground = 0xFFF0F0F0.toInt(), background = 0xFF1A1A1A.toInt())
+
+        assertThat(decoder.parseQRCodeFromArgb(size, size, argb)).isEqualTo(utf8Uri)
+    }
+
+    @Test
+    fun parseQRCodeFromArgb_decodesSmallQrEmbeddedInTallClutteredScreenshot() {
+        val decoder = TokenQRCodeDecoder(QRCodeReader())
+        val width = 1080
+        val height = 2200
+        val argb = IntArray(width * height) { 0xFF121212.toInt() }
+
+        // Top app bar / status bar and simulated dense UI stripes
+        for (y in 0 until 260) {
+            val color = if ((y / 12) % 2 == 0) 0xFFEAEAEA.toInt() else 0xFF2B2B2B.toInt()
+            for (x in 0 until width) {
+                argb[y * width + x] = color
+            }
+        }
+        // Bottom action bar UI chrome
+        for (y in 1960 until height) {
+            val color = if ((y / 10) % 2 == 0) 0xFFDADADA.toInt() else 0xFF1F1F1F.toInt()
+            for (x in 0 until width) {
+                argb[y * width + x] = color
+            }
+        }
+
+        // Embed a 240x240 inverted QR code in the lower portion (overlapping bottom 60% crop window)
+        val qrSize = 240
+        val qr = renderQrArgb(sampleUriA, qrSize, qrSize, foreground = 0xFFF5F5F5.toInt(), background = 0xFF1E1E1E.toInt())
+        val offsetX = (width - qrSize) / 2
+        val offsetY = 1480
+        for (row in 0 until qrSize) {
+            System.arraycopy(qr, row * qrSize, argb, (offsetY + row) * width + offsetX, qrSize)
+        }
+
+        assertThat(decoder.parseQRCodeFromArgb(width, height, argb)).isEqualTo(sampleUriA)
+    }
+
+    @Test
+    fun parseQRCodeFromArgb_returnsNullSafelyForNonQrAndInvalidInputs() {
+        val decoder = TokenQRCodeDecoder(QRCodeReader())
+
+        assertThat(decoder.parseQRCodeFromArgb(0, 100, IntArray(100))).isNull()
+        assertThat(decoder.parseQRCodeFromArgb(100, 0, IntArray(100))).isNull()
+        assertThat(decoder.parseQRCodeFromArgb(100, 100, IntArray(50))).isNull()
+
+        val solidWhite = IntArray(240 * 240) { 0xFFFFFFFF.toInt() }
+        assertThat(decoder.parseQRCodeFromArgb(240, 240, solidWhite)).isNull()
+    }
+
+    @Test
+    fun calculateQrInSampleSize_preservesNativePhoneScreenshotsAndDownsamplesHugePhotos() {
+        assertThat(ImageUtil.calculateQrInSampleSize(500, 500)).isEqualTo(1)
+        assertThat(ImageUtil.calculateQrInSampleSize(1080, 2400)).isEqualTo(1)
+        assertThat(ImageUtil.calculateQrInSampleSize(1440, 3200)).isEqualTo(1)
+        assertThat(ImageUtil.calculateQrInSampleSize(3840, 2160)).isEqualTo(2)
+        assertThat(ImageUtil.calculateQrInSampleSize(8000, 6000)).isEqualTo(4)
+        assertThat(ImageUtil.calculateQrInSampleSize(12000, 9000)).isEqualTo(8)
+    }
+
+    private fun renderQrArgb(
+        contents: String,
+        width: Int,
+        height: Int,
+        foreground: Int,
+        background: Int,
+    ): IntArray {
+        val matrix = QRCodeWriter().encode(contents, BarcodeFormat.QR_CODE, width, height)
+        val pixels = IntArray(width * height)
+        for (row in 0 until height) {
+            for (col in 0 until width) {
+                pixels[row * width + col] = if (matrix.get(col, row)) foreground else background
+            }
+        }
+        return pixels
+    }
+
     private fun buildPaddedFrameBytes(contents: String, size: Int, rowStride: Int): ByteArray {
         val tight = renderQrLuminance(contents, size, size)
         val padded = ByteArray((size - 1) * rowStride + size) { 0xFF.toByte() }

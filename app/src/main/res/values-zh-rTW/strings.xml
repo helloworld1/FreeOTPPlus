@@ -9,6 +9,8 @@
     <string name="no_matching_tokens">找不到相符的權杖。</string>
     <string name="add_token">新增權杖</string>
     <string name="scan_qr_code">掃描 QR Code</string>
+    <string name="pick_image_file">選擇 QR Code 圖片檔案</string>
+    <string name="no_qr_code_found">圖片中找不到 QR Code</string>
     <string name="paste_key_uri">貼上金鑰 URI</string>
     <string name="invalid_clipboard_key_uri">剪貼簿不包含有效的金鑰 URI</string>
     <string name="interval">間隔</string>

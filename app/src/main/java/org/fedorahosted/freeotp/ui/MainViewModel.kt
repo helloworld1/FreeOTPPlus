@@ -303,6 +303,9 @@ class MainViewModel @Inject constructor(
     val activeTokenCodesFlow: StateFlow<Map<Long, ActiveTokenCodeEntry>> = _activeTokenCodes.asStateFlow()
     private val liveTotpCache = ConcurrentHashMap<Long, CachedLiveTotp>()
 
+    private val _isDecodingPickedQrImage = MutableStateFlow(false)
+    val isDecodingPickedQrImageFlow: StateFlow<Boolean> = _isDecodingPickedQrImage.asStateFlow()
+
     val authStateFlow: StateFlow<AuthState> = appSessionManager.authState
     val themeModeFlow: StateFlow<ThemeMode> = settings.themeModeFlow
     val tokenTimerStyleFlow: StateFlow<TokenTimerStyle> = settings.tokenTimerStyleFlow
@@ -339,6 +342,7 @@ class MainViewModel @Inject constructor(
                 if (state == AuthState.UNAUTHENTICATED) {
                     _activeTokenCodes.value = emptyMap()
                     liveTotpCache.clear()
+                    _isDecodingPickedQrImage.value = false
                     clearInFlightTokenActions()
                     _shareQrTokenId.value = null
                     _deleteTokenId.value = null
@@ -1620,9 +1624,14 @@ class MainViewModel @Inject constructor(
         return getTokenListState().map { it.tokens }
     }
 
+    internal fun setDecodingPickedQrImage(decoding: Boolean) {
+        _isDecodingPickedQrImage.value = decoding
+    }
+
     fun lockSession(clearQueuedExternalInputs: Boolean = false) {
         liveTotpCache.clear()
         _activeTokenCodes.value = emptyMap()
+        _isDecodingPickedQrImage.value = false
         clearInFlightTokenActions()
         _shareQrTokenId.value = null
         _deleteTokenId.value = null

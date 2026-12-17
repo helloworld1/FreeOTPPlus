@@ -5,6 +5,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.net.Uri
 import android.view.View
 import android.view.ViewGroup
@@ -40,6 +41,8 @@ import androidx.test.internal.runner.junit4.AndroidJUnit4ClassRunner
 import androidx.test.platform.app.InstrumentationRegistry.getInstrumentation
 import androidx.test.rule.GrantPermissionRule
 import com.google.common.truth.Truth.assertThat
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.qrcode.QRCodeWriter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.fedorahosted.freeotp.R
@@ -90,6 +93,7 @@ class MainActivityTest {
         TokenCardConfig.hotpCooldownMsOverride = null
         ScanTokenConfig.simulatedQrTextForTest = null
         activityRule.scenario.onActivity { activity ->
+            activity.pickQrImageLauncherOverride = null
             runBlocking {
                 activity.otpTokenDatabase.otpTokenDao().deleteAll()
             }
@@ -1179,6 +1183,182 @@ class MainActivityTest {
             composeRule.onNodeWithText(string(R.string.code_copied)).assertDoesNotExist()
         } finally {
             ClipboardUtil.showAppCopyFeedbackOverride = null
+        }
+    }
+
+    @Test
+    fun testPickQrImageFileFromScanScreenImportsQrAndScreenshotAndHandlesErrors() {
+        val cacheDir = getInstrumentation().targetContext.cacheDir
+        val nonQrFile = File(cacheDir, "pick-qr-blank-${System.nanoTime()}.png")
+        val nonOtpQrFile = File(cacheDir, "pick-qr-url-${System.nanoTime()}.png")
+        val transparentQrFile = File(cacheDir, "pick-qr-transparent-${System.nanoTime()}.png")
+        val screenshotQrFile = File(cacheDir, "pick-qr-screenshot-${System.nanoTime()}.png")
+
+        writeSolidPng(nonQrFile, width = 320, height = 320, argbColor = 0xFFFFFFFF.toInt())
+        writeQrPng(
+            file = nonOtpQrFile,
+            contents = "https://example.com/welcome",
+            size = 320,
+            foreground = 0xFF000000.toInt(),
+            background = 0xFFFFFFFF.toInt(),
+        )
+        writeQrPng(
+            file = transparentQrFile,
+            contents = "otpauth://totp/PickedPngIssuer:png@example.com?secret=JBSWY3DPEHPK3PXP&issuer=PickedPngIssuer",
+            size = 360,
+            foreground = 0xFF000000.toInt(),
+            background = 0x00000000,
+        )
+        writeDarkModeScreenshotWithQrPng(
+            file = screenshotQrFile,
+            contents = "otpauth://totp/ScreenshotIssuer:shot@example.com?secret=GEZDGNBVGY3TQOJQ&issuer=ScreenshotIssuer",
+        )
+
+        var nextPickedUri: Uri? = null
+        activityRule.scenario.onActivity { activity ->
+            activity.pickQrImageLauncherOverride = {
+                activity.onQrImagePicked(nextPickedUri)
+            }
+        }
+
+        try {
+            // Open "+" -> "Scan QR Code"
+            composeRule.onNodeWithTag(UiTestTags.FAB_MENU_BUTTON).performClick()
+            composeRule.awaitTagDisplayed(UiTestTags.FAB_SCAN_QR_ITEM)
+            composeRule.onNodeWithTag(UiTestTags.FAB_SCAN_QR_ITEM).performClick()
+            composeRule.awaitTagDisplayed(UiTestTags.SCAN_PICK_IMAGE_BUTTON)
+
+            // 1. Cancelling the picker keeps the user on ScanTokenScreen
+            nextPickedUri = null
+            composeRule.onNodeWithTag(UiTestTags.SCAN_PICK_IMAGE_BUTTON).performClick()
+            composeRule.waitForIdle()
+            activityRule.scenario.onActivity { activity ->
+                assertThat(activity.currentRoute()).isEqualTo(FreeOtpDestination.SCAN_TOKEN)
+            }
+            composeRule.onNodeWithTag(UiTestTags.SCAN_PICK_IMAGE_BUTTON).assertIsDisplayed()
+
+            // 2. Picking a non-QR image stays on ScanTokenScreen and shows "No QR code found in image"
+            nextPickedUri = Uri.fromFile(nonQrFile)
+            composeRule.onNodeWithTag(UiTestTags.SCAN_PICK_IMAGE_BUTTON).performClick()
+            composeRule.awaitTextDisplayed(string(R.string.no_qr_code_found))
+            activityRule.scenario.onActivity { activity ->
+                assertThat(activity.currentRoute()).isEqualTo(FreeOtpDestination.SCAN_TOKEN)
+            }
+
+            // 3. Picking a non-OTP QR image stays on ScanTokenScreen and shows invalid token URI feedback
+            nextPickedUri = Uri.fromFile(nonOtpQrFile)
+            composeRule.onNodeWithTag(UiTestTags.SCAN_PICK_IMAGE_BUTTON).performClick()
+            composeRule.awaitTextDisplayed(string(R.string.invalid_token_uri_received))
+            activityRule.scenario.onActivity { activity ->
+                assertThat(activity.currentRoute()).isEqualTo(FreeOtpDestination.SCAN_TOKEN)
+            }
+
+            // 4. Picking a transparent PNG with otpauth:// QR returns to list, opens confirmation dialog, and imports token
+            nextPickedUri = Uri.fromFile(transparentQrFile)
+            composeRule.onNodeWithTag(UiTestTags.SCAN_PICK_IMAGE_BUTTON).performClick()
+            composeRule.awaitTagDisplayed(UiTestTags.ADD_TOKEN_DIALOG_AVATAR)
+            composeRule.awaitTextDisplayed("PickedPngIssuer", substring = true)
+            composeRule.awaitTextDisplayed("png@example.com", substring = true)
+            composeRule.onNodeWithTag(UiTestTags.DIALOG_POSITIVE_BUTTON).performClick()
+
+            val afterFirst = TestWaitUtil.awaitStoredTokens(activityRule.scenario, 1)
+            assertThat(afterFirst.map { it.issuer }).containsExactly("PickedPngIssuer")
+
+            // 5. Repeating "+" -> "Scan QR Code" -> "Pick image file" with a full 1080x2200 dark-mode screenshot imports the second token
+            composeRule.onNodeWithTag(UiTestTags.FAB_MENU_BUTTON).performClick()
+            composeRule.awaitTagDisplayed(UiTestTags.FAB_SCAN_QR_ITEM)
+            composeRule.onNodeWithTag(UiTestTags.FAB_SCAN_QR_ITEM).performClick()
+            composeRule.awaitTagDisplayed(UiTestTags.SCAN_PICK_IMAGE_BUTTON)
+
+            nextPickedUri = Uri.fromFile(screenshotQrFile)
+            composeRule.onNodeWithTag(UiTestTags.SCAN_PICK_IMAGE_BUTTON).performClick()
+            composeRule.awaitTagDisplayed(UiTestTags.ADD_TOKEN_DIALOG_AVATAR)
+            composeRule.awaitTextDisplayed("ScreenshotIssuer", substring = true)
+            composeRule.awaitTextDisplayed("shot@example.com", substring = true)
+            composeRule.onNodeWithTag(UiTestTags.DIALOG_POSITIVE_BUTTON).performClick()
+
+            val afterSecond = TestWaitUtil.awaitStoredTokens(activityRule.scenario, 2)
+            assertThat(afterSecond.map { it.issuer }).containsExactly("PickedPngIssuer", "ScreenshotIssuer")
+        } finally {
+            activityRule.scenario.onActivity { activity ->
+                activity.pickQrImageLauncherOverride = null
+            }
+            nonQrFile.delete()
+            nonOtpQrFile.delete()
+            transparentQrFile.delete()
+            screenshotQrFile.delete()
+        }
+    }
+
+    private fun writeSolidPng(file: File, width: Int, height: Int, argbColor: Int) {
+        val pixels = IntArray(width * height) { argbColor }
+        val bitmap = Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
+        try {
+            file.outputStream().use { out ->
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+            }
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    private fun writeQrPng(
+        file: File,
+        contents: String,
+        size: Int,
+        foreground: Int,
+        background: Int,
+    ) {
+        val matrix = QRCodeWriter().encode(contents, BarcodeFormat.QR_CODE, size, size)
+        val pixels = IntArray(size * size)
+        for (row in 0 until size) {
+            for (col in 0 until size) {
+                pixels[row * size + col] = if (matrix.get(col, row)) foreground else background
+            }
+        }
+        val bitmap = Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
+        try {
+            file.outputStream().use { out ->
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+            }
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    private fun writeDarkModeScreenshotWithQrPng(file: File, contents: String) {
+        val width = 1080
+        val height = 2200
+        val pixels = IntArray(width * height) { 0xFF121212.toInt() }
+        for (y in 0 until 240) {
+            val stripe = if ((y / 12) % 2 == 0) 0xFFEAEAEA.toInt() else 0xFF282828.toInt()
+            for (x in 0 until width) {
+                pixels[y * width + x] = stripe
+            }
+        }
+        for (y in 1980 until height) {
+            val stripe = if ((y / 10) % 2 == 0) 0xFFD8D8D8.toInt() else 0xFF1F1F1F.toInt()
+            for (x in 0 until width) {
+                pixels[y * width + x] = stripe
+            }
+        }
+        val qrSize = 260
+        val matrix = QRCodeWriter().encode(contents, BarcodeFormat.QR_CODE, qrSize, qrSize)
+        val offsetX = (width - qrSize) / 2
+        val offsetY = 1450
+        for (row in 0 until qrSize) {
+            for (col in 0 until qrSize) {
+                pixels[(offsetY + row) * width + offsetX + col] =
+                    if (matrix.get(col, row)) 0xFFF2F2F2.toInt() else 0xFF1E1E1E.toInt()
+            }
+        }
+        val bitmap = Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
+        try {
+            file.outputStream().use { out ->
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+            }
+        } finally {
+            bitmap.recycle()
         }
     }
 

@@ -75,6 +75,8 @@ fun FreeOtpApp(
     onVaultLocked: () -> Unit,
     isSessionAuthenticated: () -> Boolean,
     onQrCodeScanned: (Uri) -> Unit,
+    onPickQrImage: () -> Unit = {},
+    onCancelQrImageDecode: () -> Unit = {},
     onPasteKeyUri: () -> Unit,
     onImportJson: () -> Unit,
     onImportKeyUri: () -> Unit,
@@ -109,6 +111,7 @@ fun FreeOtpApp(
     val imageRefreshVersion by viewModel.imageRefreshVersionFlow.collectAsStateWithLifecycle()
     val activeTokenCodes by viewModel.activeTokenCodesFlow.collectAsStateWithLifecycle()
     val scrollToTokenRequest by viewModel.scrollToTokenRequestFlow.collectAsStateWithLifecycle()
+    val isDecodingPickedQrImage by viewModel.isDecodingPickedQrImageFlow.collectAsStateWithLifecycle()
 
     val listState by viewModel.getTokenListState().collectAsStateWithLifecycle(
         initialValue = MainViewModel.TokenListState(
@@ -280,8 +283,11 @@ fun FreeOtpApp(
                                 tokenQRCodeDecoder = tokenQRCodeDecoder,
                                 executorService = executorService,
                                 snackbarHostState = snackbarHostState,
+                                isDecodingPickedImage = isDecodingPickedQrImage,
+                                onPickQrImage = onPickQrImage,
                                 onShowSnackbar = onShowSnackbar,
                                 onNavigateBack = {
+                                    onCancelQrImageDecode()
                                     if (navController.currentDestination?.route == FreeOtpDestination.SCAN_TOKEN) {
                                         navController.popBackStack()
                                     }

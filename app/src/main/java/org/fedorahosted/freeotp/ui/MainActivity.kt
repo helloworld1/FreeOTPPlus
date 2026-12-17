@@ -34,9 +34,12 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.fedorahosted.freeotp.R
 import org.fedorahosted.freeotp.data.AuthMode
 import org.fedorahosted.freeotp.data.EncryptionType
@@ -70,6 +73,7 @@ import org.fedorahosted.freeotp.util.AppSessionManager
 import org.fedorahosted.freeotp.util.AuthenticationUtil
 import org.fedorahosted.freeotp.util.ClipboardUtil
 import org.fedorahosted.freeotp.util.CopyToClipboardMode
+import org.fedorahosted.freeotp.util.ImageUtil
 import org.fedorahosted.freeotp.util.Settings
 import org.fedorahosted.freeotp.util.ThemeMode
 import org.fedorahosted.freeotp.util.TokenQRCodeDecoder
@@ -102,6 +106,7 @@ class MainActivity : AppCompatActivity() {
     @Inject lateinit var tokenCryptoManager: TokenCryptoManager
     @Inject lateinit var tokenCodeUtil: TokenCodeUtil
     @Inject lateinit var tokenQRCodeDecoder: TokenQRCodeDecoder
+    @Inject lateinit var imageUtil: ImageUtil
     @Inject lateinit var executorService: ExecutorService
     @Inject lateinit var appSessionManager: AppSessionManager
     @Inject lateinit var clipboardUtil: ClipboardUtil
@@ -117,6 +122,11 @@ class MainActivity : AppCompatActivity() {
 
     @VisibleForTesting
     internal var createJsonDocumentLauncherOverride: ((suggestedFileName: String) -> Unit)? = null
+
+    @VisibleForTesting
+    internal var pickQrImageLauncherOverride: (() -> Unit)? = null
+
+    private var qrImageDecodeJob: Job? = null
 
     private val dateFormatter: DateFormat = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US)
 
@@ -171,6 +181,12 @@ class MainActivity : AppCompatActivity() {
         ActivityResultContracts.OpenDocument()
     ) { uri ->
         onDocumentPicked(DocumentAction.IMPORT_IMAGES, uri)
+    }
+
+    private val openQrImageLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        onQrImagePicked(uri)
     }
 
     private val createImagesZipLauncher = registerForActivityResult(
@@ -343,6 +359,8 @@ class MainActivity : AppCompatActivity() {
                 },
                 isSessionAuthenticated = ::isSessionAuthenticated,
                 onQrCodeScanned = ::onQrCodeScanned,
+                onPickQrImage = ::startPickQrImage,
+                onCancelQrImageDecode = ::cancelPickQrImageDecode,
                 onPasteKeyUri = ::pasteKeyUriFromClipboard,
                 onImportJson = ::startImportJson,
                 onImportKeyUri = ::startImportKeyUri,
@@ -1099,6 +1117,89 @@ class MainActivity : AppCompatActivity() {
         launchSystemPicker {
             openImagesZipLauncher.launch(arrayOf("application/zip", "application/x-zip-compressed", "*/*"))
         }
+    }
+
+    internal fun startPickQrImage() {
+        if (!isSessionAuthenticated()) return
+        if (qrImageDecodeJob?.isActive == true) return
+        dismissSnackbar()
+        pickQrImageLauncherOverride?.let { override ->
+            override()
+            return
+        }
+        launchSystemPicker { openQrImageLauncher.launch(arrayOf("image/*")) }
+    }
+
+    internal fun cancelPickQrImageDecode() {
+        qrImageDecodeJob?.cancel()
+        qrImageDecodeJob = null
+        viewModel.setDecodingPickedQrImage(false)
+    }
+
+    @VisibleForTesting
+    internal fun onQrImagePicked(uri: Uri?) {
+        if (uri == null) {
+            appSessionManager.refreshSessionState()
+            return
+        }
+        appSessionManager.refreshSessionState()
+        if (qrImageDecodeJob?.isActive == true) return
+        viewModel.setDecodingPickedQrImage(true)
+        var launchedJob: Job? = null
+        launchedJob = lifecycleScope.launch {
+            try {
+                val qrText = withContext(Dispatchers.IO) {
+                    var bitmap: android.graphics.Bitmap? = null
+                    try {
+                        bitmap = imageUtil.decodeBitmapForQrScan(uri)
+                        tokenQRCodeDecoder.parseQRCode(bitmap)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Failed decoding picked QR image", e)
+                        null
+                    } finally {
+                        bitmap?.recycle()
+                    }
+                }
+
+                if (qrText.isNullOrBlank()) {
+                    if (isSessionAuthenticated()) {
+                        showSnackbar(R.string.no_qr_code_found)
+                    }
+                    return@launch
+                }
+
+                val trimmed = qrText.trim()
+                if (trimmed.length > MAX_DEEP_LINK_URI_LENGTH) {
+                    if (isSessionAuthenticated()) {
+                        showSnackbar(R.string.invalid_token_uri_received)
+                    }
+                    return@launch
+                }
+
+                val otpUri = try {
+                    Uri.parse(trimmed).also { OtpTokenFactory.createFromUri(it) }
+                } catch (_: Exception) {
+                    if (isSessionAuthenticated()) {
+                        showSnackbar(R.string.invalid_token_uri_received)
+                    }
+                    return@launch
+                }
+
+                dismissSnackbar()
+                if (currentRoute() == FreeOtpDestination.SCAN_TOKEN) {
+                    navigateBack()
+                }
+                onQrCodeScanned(otpUri)
+            } finally {
+                viewModel.setDecodingPickedQrImage(false)
+                if (qrImageDecodeJob === launchedJob) {
+                    qrImageDecodeJob = null
+                }
+            }
+        }
+        qrImageDecodeJob = launchedJob
     }
 
     internal fun startExportTokenImages() {

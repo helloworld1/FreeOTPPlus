@@ -9,6 +9,8 @@
     <string name="no_matching_tokens">Aucun jeton correspondant trouvé.</string>
     <string name="add_token">Ajouter un jeton</string>
     <string name="scan_qr_code">Scanner un code QR</string>
+    <string name="pick_image_file">Choisir un fichier image QR</string>
+    <string name="no_qr_code_found">Aucun code QR trouvé dans l\'image</string>
     <string name="paste_key_uri">Coller l\'URI de la clé</string>
     <string name="invalid_clipboard_key_uri">Le presse-papiers ne contient pas d\'URI de clé valide</string>
     <string name="interval">Intervalle</string>

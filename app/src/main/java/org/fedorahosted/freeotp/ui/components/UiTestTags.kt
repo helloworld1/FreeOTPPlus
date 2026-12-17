@@ -84,6 +84,7 @@ object UiTestTags {
     const val SCAN_BACK_BUTTON = "scan_back_button"
     const val SCAN_PREVIEW = "scan_preview"
     const val SCAN_RETICLE = "scan_reticle"
+    const val SCAN_PICK_IMAGE_BUTTON = "scan_pick_image_button"
 
     // Dialogs
     const val SHARE_QR_IMAGE = "share_qr_image"
