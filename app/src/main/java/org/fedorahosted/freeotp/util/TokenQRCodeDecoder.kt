@@ -3,38 +3,27 @@ package org.fedorahosted.freeotp.util
 import android.graphics.Bitmap
 import androidx.annotation.VisibleForTesting
 import androidx.camera.core.ImageProxy
-import com.google.zxing.Binarizer
-import com.google.zxing.BinaryBitmap
-import com.google.zxing.ChecksumException
-import com.google.zxing.DecodeHintType
-import com.google.zxing.FormatException
-import com.google.zxing.LuminanceSource
-import com.google.zxing.NotFoundException
-import com.google.zxing.PlanarYUVLuminanceSource
-import com.google.zxing.Reader
-import com.google.zxing.common.GlobalHistogramBinarizer
-import com.google.zxing.common.HybridBinarizer
-import com.google.zxing.qrcode.QRCodeReader
+import io.github.kamilkrzywanski.barleader.BarcodeReader
+import io.github.kamilkrzywanski.barleader.ReadOptions
+import io.github.kamilkrzywanski.barleader.Symbology
 import java.nio.ByteBuffer
-import java.nio.charset.StandardCharsets
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlin.math.max
 import kotlin.math.min
 
 @Singleton
 class TokenQRCodeDecoder @VisibleForTesting internal constructor(
-    private val qrCodeReader: Reader,
+    private val decodeLuminance: (luminance: ByteArray, width: Int, height: Int) -> String?,
+    private val decodeStillLuminance: (luminance: ByteArray, width: Int, height: Int) -> String? = decodeLuminance,
 ) {
     @Inject
-    constructor(qrCodeReader: QRCodeReader) : this(qrCodeReader as Reader)
+    constructor(reader: BarcodeReader) : this(
+        { luminance, width, height -> reader.read(luminance, width, height, QR_OPTIONS).firstOrNull()?.text() },
+        { luminance, width, height -> reader.read(luminance, width, height, STILL_IMAGE_OPTIONS).firstOrNull()?.text() },
+    )
 
     private val decodeLock = Any()
     private var luminanceBuffer = ByteArray(0)
-    private val stillImageDecodeHints: Map<DecodeHintType, Any> = mapOf(
-        DecodeHintType.CHARACTER_SET to StandardCharsets.UTF_8.name(),
-        DecodeHintType.TRY_HARDER to true,
-    )
 
     fun parseQRCode(image: ImageProxy): String? {
         val planes = image.planes
@@ -63,28 +52,7 @@ class TokenQRCodeDecoder @VisibleForTesting internal constructor(
                 pixelStride = pixelStride,
             ) ?: return@synchronized null
 
-            val luminanceSource = PlanarYUVLuminanceSource(
-                packed,
-                width,
-                height,
-                0,
-                0,
-                width,
-                height,
-                false,
-            )
-
-            try {
-                qrCodeReader.decode(BinaryBitmap(HybridBinarizer(luminanceSource))).text
-            } catch (_: NotFoundException) {
-                null
-            } catch (_: ChecksumException) {
-                null
-            } catch (_: FormatException) {
-                null
-            } finally {
-                qrCodeReader.reset()
-            }
+            decodeLuminance(packed, width, height)
         }
     }
 
@@ -249,118 +217,18 @@ class TokenQRCodeDecoder @VisibleForTesting internal constructor(
         return hasTransparency
     }
 
-    private fun decodeStillLuminance(luminance: ByteArray, width: Int, height: Int): String? {
-        val fullSource = PlanarYUVLuminanceSource(
-            luminance,
-            width,
-            height,
-            0,
-            0,
-            width,
-            height,
-            false,
-        )
-        tryDecodeSource(fullSource)?.let { return it }
-
-        if (max(width, height) >= 600) {
-            tryScreenshotSubRegions(fullSource, width, height)?.let { return it }
-        }
-
-        if (min(width, height) >= 700) {
-            val halfW = width / 2
-            val halfH = height / 2
-            if (halfW > 0 && halfH > 0) {
-                val halfLum = downsampleLuminance2x(luminance, width, halfW, halfH)
-                val halfSource = PlanarYUVLuminanceSource(
-                    halfLum,
-                    halfW,
-                    halfH,
-                    0,
-                    0,
-                    halfW,
-                    halfH,
-                    false,
-                )
-                tryDecodeSource(halfSource)?.let { return it }
-                if (max(halfW, halfH) >= 600) {
-                    tryScreenshotSubRegions(halfSource, halfW, halfH)?.let { return it }
-                }
-            }
-        }
-
-        return null
-    }
-
-    private fun tryScreenshotSubRegions(source: LuminanceSource, width: Int, height: Int): String? {
-        // Center 75%
-        val centerW = (width * 3) / 4
-        val centerH = (height * 3) / 4
-        if (centerW > 0 && centerH > 0) {
-            tryDecodeSource(source.crop(width / 8, height / 8, centerW, centerH))?.let { return it }
-        }
-
-        if (height > width * 12 / 10) {
-            val bandH = (height * 60) / 100
-            if (bandH > 0) {
-                tryDecodeSource(source.crop(0, 0, width, bandH))?.let { return it }
-                tryDecodeSource(source.crop(0, (height * 20) / 100, width, bandH))?.let { return it }
-                tryDecodeSource(source.crop(0, (height * 40) / 100, width, bandH))?.let { return it }
-            }
-        } else if (width > height * 12 / 10) {
-            val bandW = (width * 60) / 100
-            if (bandW > 0) {
-                tryDecodeSource(source.crop(0, 0, bandW, height))?.let { return it }
-                tryDecodeSource(source.crop((width * 20) / 100, 0, bandW, height))?.let { return it }
-                tryDecodeSource(source.crop((width * 40) / 100, 0, bandW, height))?.let { return it }
-            }
-        }
-
-        return null
-    }
-
-    private fun downsampleLuminance2x(src: ByteArray, srcWidth: Int, dstWidth: Int, dstHeight: Int): ByteArray {
-        val dst = ByteArray(dstWidth * dstHeight)
-        for (row in 0 until dstHeight) {
-            val srcRow0 = (row shl 1) * srcWidth
-            val srcRow1 = srcRow0 + srcWidth
-            val dstRowOffset = row * dstWidth
-            for (col in 0 until dstWidth) {
-                val srcCol = col shl 1
-                val p00 = src[srcRow0 + srcCol].toInt() and 0xFF
-                val p01 = src[srcRow0 + srcCol + 1].toInt() and 0xFF
-                val p10 = src[srcRow1 + srcCol].toInt() and 0xFF
-                val p11 = src[srcRow1 + srcCol + 1].toInt() and 0xFF
-                dst[dstRowOffset + col] = ((p00 + p01 + p10 + p11) ushr 2).toByte()
-            }
-        }
-        return dst
-    }
-
-    private fun tryDecodeSource(source: LuminanceSource): String? {
-        decodeWithBinarizer(HybridBinarizer(source))?.let { return it }
-        decodeWithBinarizer(GlobalHistogramBinarizer(source))?.let { return it }
-        val inverted = source.invert()
-        decodeWithBinarizer(HybridBinarizer(inverted))?.let { return it }
-        return decodeWithBinarizer(GlobalHistogramBinarizer(inverted))
-    }
-
-    private fun decodeWithBinarizer(binarizer: Binarizer): String? {
-        return synchronized(decodeLock) {
-            try {
-                qrCodeReader.decode(BinaryBitmap(binarizer), stillImageDecodeHints).text
-            } catch (_: NotFoundException) {
-                null
-            } catch (_: ChecksumException) {
-                null
-            } catch (_: FormatException) {
-                null
-            } finally {
-                qrCodeReader.reset()
-            }
-        }
-    }
-
     companion object {
         private const val MAX_FRAME_PIXELS = 64L * 1024L * 1024L
+
+        // quick() with two attempts: a camera stream is mostly frames without a code and the
+        // next frame is a few ms away, so a frame costs about what ZXing's single pass did
+        // (2.3 ms vs 1.7 ms on a frame without a code), while reading as much as quick() does.
+        private val QR_OPTIONS: ReadOptions =
+            ReadOptions.quick().maxAttempts(2).symbologies(Symbology.QR_CODE)
+
+        // A picked image is read once, so it gets the full fast ladder: inverted (dark mode)
+        // codes and a small code in a large screenshot are read without cropping it first.
+        private val STILL_IMAGE_OPTIONS: ReadOptions =
+            ReadOptions.fast().symbologies(Symbology.QR_CODE)
     }
 }

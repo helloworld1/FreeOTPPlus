@@ -41,8 +41,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.google.zxing.BarcodeFormat
-import com.google.zxing.qrcode.QRCodeWriter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -54,6 +52,7 @@ import org.fedorahosted.freeotp.ui.components.SecureDialogWindowEffect
 import org.fedorahosted.freeotp.ui.components.UiTestTags
 import org.fedorahosted.freeotp.ui.components.rememberSecureDialogProperties
 import org.fedorahosted.freeotp.ui.theme.QrSurfaceColor
+import org.fedorahosted.freeotp.util.renderQrCode
 import java.security.GeneralSecurityException
 
 private const val TAG = "ShareQrCodeDialog"
@@ -225,13 +224,7 @@ fun ShareQrCodeDialog(
 }
 
 internal fun encodeQrImageBitmap(contents: String, sizePx: Int): ImageBitmap {
-    val encoded = QRCodeWriter().encode(contents, BarcodeFormat.QR_CODE, sizePx, sizePx)
-    val pixels = IntArray(sizePx * sizePx)
-    for (y in 0 until sizePx) {
-        val rowOffset = y * sizePx
-        for (x in 0 until sizePx) {
-            pixels[rowOffset + x] = if (encoded.get(x, y)) AndroidColor.BLACK else AndroidColor.WHITE
-        }
-    }
+    val dark = renderQrCode(contents, sizePx, sizePx)
+    val pixels = IntArray(sizePx * sizePx) { if (dark[it]) AndroidColor.BLACK else AndroidColor.WHITE }
     return Bitmap.createBitmap(pixels, sizePx, sizePx, Bitmap.Config.RGB_565).asImageBitmap()
 }

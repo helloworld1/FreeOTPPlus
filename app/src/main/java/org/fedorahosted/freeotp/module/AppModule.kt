@@ -3,8 +3,8 @@ package org.fedorahosted.freeotp.module
 import android.content.Context
 import android.content.SharedPreferences
 import android.preference.PreferenceManager
-import com.google.zxing.qrcode.QRCodeReader
 import dagger.Module
+import io.github.kamilkrzywanski.barleader.BarcodeReader
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -24,7 +24,7 @@ object AppModule {
 
     @Singleton
     @Provides
-    fun qrCodeReader(): QRCodeReader = QRCodeReader()
+    fun barcodeReader(): BarcodeReader = BarcodeReader()
 
     @Singleton
     @Provides

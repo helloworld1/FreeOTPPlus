@@ -41,8 +41,6 @@ import androidx.test.internal.runner.junit4.AndroidJUnit4ClassRunner
 import androidx.test.platform.app.InstrumentationRegistry.getInstrumentation
 import androidx.test.rule.GrantPermissionRule
 import com.google.common.truth.Truth.assertThat
-import com.google.zxing.BarcodeFormat
-import com.google.zxing.qrcode.QRCodeWriter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.fedorahosted.freeotp.R
@@ -68,6 +66,7 @@ import org.fedorahosted.freeotp.util.COPY_TO_CLIPBOARD_KEY
 import org.fedorahosted.freeotp.util.COPY_TO_CLIPBOARD_MODE_KEY
 import org.fedorahosted.freeotp.util.ClipboardUtil
 import org.fedorahosted.freeotp.util.CopyToClipboardMode
+import org.fedorahosted.freeotp.util.renderQrCode
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -1309,13 +1308,8 @@ class MainActivityTest {
         foreground: Int,
         background: Int,
     ) {
-        val matrix = QRCodeWriter().encode(contents, BarcodeFormat.QR_CODE, size, size)
-        val pixels = IntArray(size * size)
-        for (row in 0 until size) {
-            for (col in 0 until size) {
-                pixels[row * size + col] = if (matrix.get(col, row)) foreground else background
-            }
-        }
+        val dark = renderQrCode(contents, size, size)
+        val pixels = IntArray(size * size) { if (dark[it]) foreground else background }
         val bitmap = Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
         try {
             file.outputStream().use { out ->
@@ -1343,13 +1337,13 @@ class MainActivityTest {
             }
         }
         val qrSize = 260
-        val matrix = QRCodeWriter().encode(contents, BarcodeFormat.QR_CODE, qrSize, qrSize)
+        val dark = renderQrCode(contents, qrSize, qrSize)
         val offsetX = (width - qrSize) / 2
         val offsetY = 1450
         for (row in 0 until qrSize) {
             for (col in 0 until qrSize) {
                 pixels[(offsetY + row) * width + offsetX + col] =
-                    if (matrix.get(col, row)) 0xFFF2F2F2.toInt() else 0xFF1E1E1E.toInt()
+                    if (dark[row * qrSize + col]) 0xFFF2F2F2.toInt() else 0xFF1E1E1E.toInt()
             }
         }
         val bitmap = Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
