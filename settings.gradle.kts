@@ -33,7 +33,7 @@ dependencyResolutionManagement {
             version("biometric", "1.1.0")
             version("ksp", "2.3.14")
 
-            version("barleader", "0.3.3")
+            version("barleader", "0.5.0")
             version("gson", "2.15.0")
             version("glide", "5.0.10")
             version("androidSvg", "1.4")
