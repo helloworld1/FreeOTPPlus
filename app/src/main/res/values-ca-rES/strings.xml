@@ -9,6 +9,8 @@
     <string name="no_matching_tokens">No s\'ha trobat cap OTP coincident.</string>
     <string name="add_token">Afegeix un OTP</string>
     <string name="scan_qr_code">Escaneja un codi QR</string>
+    <string name="pick_image_file">Tria un fitxer d\'imatge QR</string>
+    <string name="no_qr_code_found">No s\'ha trobat cap codi QR a la imatge</string>
     <string name="paste_key_uri">Enganxa l\'URI de la clau</string>
     <string name="invalid_clipboard_key_uri">El porta-retalls no conté un URI de clau vàlid</string>
     <string name="interval">Interval</string>
@@ -71,6 +73,12 @@
     <string name="token_timer_style">Estil del temporitzador</string>
     <string name="timer_style_circle">Cercle</string>
     <string name="timer_style_progress_bar">Barra de progrés</string>
+    <string name="token_card_style">Estil del token</string>
+    <string name="card_style_standard">Estàndard</string>
+    <string name="card_style_compact">Compacte</string>
+    <string name="token_reveal_mode">Visualització dels tokens</string>
+    <string name="reveal_mode_tap">Toca per mostrar TOTP</string>
+    <string name="reveal_mode_always">Mostra sempre TOTP</string>
     <string name="token_code_grouping">Agrupació del codi</string>
     <string name="code_grouping_two_groups">Dos grups</string>
     <string name="code_grouping_three_groups">Tres grups</string>

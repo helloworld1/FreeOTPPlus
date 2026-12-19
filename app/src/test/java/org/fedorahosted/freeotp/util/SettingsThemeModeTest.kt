@@ -210,6 +210,56 @@ class SettingsThemeModeTest {
     }
 
     @Test
+    fun tokenCardStyle_defaultsToStandardAndPersistsBothStylesWithUnknownFallback() {
+        val prefs = InMemorySharedPreferences()
+        val settings = Settings(prefs)
+
+        assertThat(settings.tokenCardStyle).isEqualTo(TokenCardStyle.STANDARD)
+        assertThat(settings.tokenCardStyleFlow.value).isEqualTo(TokenCardStyle.STANDARD)
+
+        settings.tokenCardStyle = TokenCardStyle.COMPACT
+        assertThat(settings.tokenCardStyle).isEqualTo(TokenCardStyle.COMPACT)
+        assertThat(settings.tokenCardStyleFlow.value).isEqualTo(TokenCardStyle.COMPACT)
+        assertThat(prefs.getString(TOKEN_CARD_STYLE_KEY, null)).isEqualTo("COMPACT")
+        assertThat(Settings(prefs).tokenCardStyle).isEqualTo(TokenCardStyle.COMPACT)
+
+        settings.tokenCardStyle = TokenCardStyle.STANDARD
+        assertThat(settings.tokenCardStyle).isEqualTo(TokenCardStyle.STANDARD)
+        assertThat(settings.tokenCardStyleFlow.value).isEqualTo(TokenCardStyle.STANDARD)
+        assertThat(prefs.getString(TOKEN_CARD_STYLE_KEY, null)).isEqualTo("STANDARD")
+
+        prefs.edit().putString(TOKEN_CARD_STYLE_KEY, "UNKNOWN_CARD_STYLE").apply()
+        settings.refreshFlows()
+        assertThat(settings.tokenCardStyle).isEqualTo(TokenCardStyle.STANDARD)
+        assertThat(settings.tokenCardStyleFlow.value).isEqualTo(TokenCardStyle.STANDARD)
+    }
+
+    @Test
+    fun tokenRevealMode_defaultsToTapToRevealAndPersistsBothModesWithUnknownFallback() {
+        val prefs = InMemorySharedPreferences()
+        val settings = Settings(prefs)
+
+        assertThat(settings.tokenRevealMode).isEqualTo(TokenRevealMode.TAP_TO_REVEAL)
+        assertThat(settings.tokenRevealModeFlow.value).isEqualTo(TokenRevealMode.TAP_TO_REVEAL)
+
+        settings.tokenRevealMode = TokenRevealMode.ALWAYS_REVEAL
+        assertThat(settings.tokenRevealMode).isEqualTo(TokenRevealMode.ALWAYS_REVEAL)
+        assertThat(settings.tokenRevealModeFlow.value).isEqualTo(TokenRevealMode.ALWAYS_REVEAL)
+        assertThat(prefs.getString(TOKEN_REVEAL_MODE_KEY, null)).isEqualTo("ALWAYS_REVEAL")
+        assertThat(Settings(prefs).tokenRevealMode).isEqualTo(TokenRevealMode.ALWAYS_REVEAL)
+
+        settings.tokenRevealMode = TokenRevealMode.TAP_TO_REVEAL
+        assertThat(settings.tokenRevealMode).isEqualTo(TokenRevealMode.TAP_TO_REVEAL)
+        assertThat(settings.tokenRevealModeFlow.value).isEqualTo(TokenRevealMode.TAP_TO_REVEAL)
+        assertThat(prefs.getString(TOKEN_REVEAL_MODE_KEY, null)).isEqualTo("TAP_TO_REVEAL")
+
+        prefs.edit().putString(TOKEN_REVEAL_MODE_KEY, "UNKNOWN_REVEAL_MODE").apply()
+        settings.refreshFlows()
+        assertThat(settings.tokenRevealMode).isEqualTo(TokenRevealMode.TAP_TO_REVEAL)
+        assertThat(settings.tokenRevealModeFlow.value).isEqualTo(TokenRevealMode.TAP_TO_REVEAL)
+    }
+
+    @Test
     fun tokenCodeGrouping_defaultsToTwoGroupsAndPersistsAllThreeOptionsWithUnknownFallback() {
         val prefs = InMemorySharedPreferences()
         val settings = Settings(prefs)

@@ -9,6 +9,8 @@
     <string name="no_matching_tokens">一致するトークンが見つかりません。</string>
     <string name="add_token">トークンを追加</string>
     <string name="scan_qr_code">QRコードをスキャン</string>
+    <string name="pick_image_file">QR画像ファイルを選択</string>
+    <string name="no_qr_code_found">画像内にQRコードが見つかりません</string>
     <string name="paste_key_uri">キーURIを貼り付け</string>
     <string name="invalid_clipboard_key_uri">クリップボードに有効なキーURIがありません</string>
     <string name="interval">間隔</string>
@@ -71,6 +73,12 @@
     <string name="token_timer_style">タイマーのスタイル</string>
     <string name="timer_style_circle">円形</string>
     <string name="timer_style_progress_bar">プログレスバー</string>
+    <string name="token_card_style">トークンのスタイル</string>
+    <string name="card_style_standard">標準</string>
+    <string name="card_style_compact">コンパクト</string>
+    <string name="token_reveal_mode">トークンの表示</string>
+    <string name="reveal_mode_tap">タップしてTOTPを表示</string>
+    <string name="reveal_mode_always">TOTPを常に表示</string>
     <string name="token_code_grouping">コードの区切り</string>
     <string name="code_grouping_two_groups">2グループ</string>
     <string name="code_grouping_three_groups">3グループ</string>

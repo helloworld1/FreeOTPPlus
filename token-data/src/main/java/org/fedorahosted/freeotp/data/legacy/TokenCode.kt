@@ -23,6 +23,9 @@ package org.fedorahosted.freeotp.data.legacy
 class TokenCode(private val mCode: String, private val mStart: Long, private val mUntil: Long) {
     private var mNext: TokenCode? = null
 
+    val isPersistent: Boolean
+        get() = last.mUntil == Long.MAX_VALUE
+
     val currentCode: String?
         get() {
             val active = getActive(System.currentTimeMillis()) ?: return null
@@ -31,8 +34,10 @@ class TokenCode(private val mCode: String, private val mStart: Long, private val
 
     val totalProgress: Int
         get() {
+            if (last.mUntil == Long.MAX_VALUE) return 1000
             val cur = System.currentTimeMillis()
             val total = last.mUntil - mStart
+            if (total <= 0L) return 0
             val state = total - (cur - mStart)
             return (state * 1000 / total).toInt()
         }
@@ -41,8 +46,10 @@ class TokenCode(private val mCode: String, private val mStart: Long, private val
         get() {
             val cur = System.currentTimeMillis()
             val active = getActive(cur) ?: return 0
+            if (active.mUntil == Long.MAX_VALUE) return 1000
 
             val total = active.mUntil - active.mStart
+            if (total <= 0L) return 0
             val state = total - (cur - active.mStart)
             return (state * 1000 / total).toInt()
         }

@@ -68,6 +68,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -103,18 +104,25 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
 import org.fedorahosted.freeotp.R
 import org.fedorahosted.freeotp.data.AuthMode
 import org.fedorahosted.freeotp.data.OtpToken
 import org.fedorahosted.freeotp.data.OtpTokenFactory
 import org.fedorahosted.freeotp.data.OtpTokenType
 import org.fedorahosted.freeotp.data.TokenSortOrder
+import org.fedorahosted.freeotp.data.legacy.TokenCode
 import org.fedorahosted.freeotp.ui.MainViewModel
 import org.fedorahosted.freeotp.ui.components.UiTestTags
 import org.fedorahosted.freeotp.ui.theme.FreeOtpTheme
 import org.fedorahosted.freeotp.util.CopyToClipboardMode
 import org.fedorahosted.freeotp.util.ThemeMode
+import org.fedorahosted.freeotp.util.TokenCardStyle
 import org.fedorahosted.freeotp.util.TokenCodeGrouping
+import org.fedorahosted.freeotp.util.TokenRevealMode
 import org.fedorahosted.freeotp.util.TokenTimerStyle
 
 private enum class OverflowSubMenu {
@@ -125,6 +133,8 @@ private enum class OverflowSubMenu {
     VISUAL,
     THEME,
     TOKEN_TIMER_STYLE,
+    TOKEN_CARD_STYLE,
+    TOKEN_REVEAL_MODE,
     TOKEN_CODE_GROUPING,
     AUTH_MODE,
     COPY_TO_CLIPBOARD,
@@ -171,6 +181,11 @@ fun TokenListScreen(
     modifier: Modifier = Modifier,
     tokenTimerStyle: TokenTimerStyle = TokenTimerStyle.CIRCLE,
     onSelectTokenTimerStyle: (TokenTimerStyle) -> Unit = {},
+    tokenCardStyle: TokenCardStyle = TokenCardStyle.STANDARD,
+    onSelectTokenCardStyle: (TokenCardStyle) -> Unit = {},
+    tokenRevealMode: TokenRevealMode = TokenRevealMode.TAP_TO_REVEAL,
+    onSelectTokenRevealMode: (TokenRevealMode) -> Unit = {},
+    onResolveLiveTotpCode: (OtpToken) -> TokenCode? = { null },
     tokenCodeGrouping: TokenCodeGrouping = TokenCodeGrouping.TWO_GROUPS,
     onSelectTokenCodeGrouping: (TokenCodeGrouping) -> Unit = {},
     onAdvanceHotp: (OtpToken) -> Unit = onTokenCardClick,
@@ -185,6 +200,20 @@ fun TokenListScreen(
         gridState = gridState,
         onCommitMovePairs = onCommitTokenReorder,
     )
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val liveClockMillis = remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(tokenRevealMode, listState.isAuthenticated, lifecycleOwner) {
+        if (tokenRevealMode != TokenRevealMode.ALWAYS_REVEAL || !listState.isAuthenticated) {
+            return@LaunchedEffect
+        }
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                liveClockMillis.longValue = System.currentTimeMillis()
+                delay(200L)
+            }
+        }
+    }
 
     var isSearchExpanded by rememberSaveable { mutableStateOf(searchQuery.isNotEmpty()) }
 
@@ -416,6 +445,8 @@ fun TokenListScreen(
                                 currentSubMenu = currentSubMenu,
                                 themeMode = themeMode,
                                 tokenTimerStyle = tokenTimerStyle,
+                                tokenCardStyle = tokenCardStyle,
+                                tokenRevealMode = tokenRevealMode,
                                 tokenCodeGrouping = tokenCodeGrouping,
                                 authMode = authMode,
                                 copyToClipboardMode = copyToClipboardMode,
@@ -464,6 +495,14 @@ fun TokenListScreen(
                                 onSelectTokenTimerStyle = { style ->
                                     closeMenu()
                                     onSelectTokenTimerStyle(style)
+                                },
+                                onSelectTokenCardStyle = { style ->
+                                    closeMenu()
+                                    onSelectTokenCardStyle(style)
+                                },
+                                onSelectTokenRevealMode = { mode ->
+                                    closeMenu()
+                                    onSelectTokenRevealMode(mode)
                                 },
                                 onSelectTokenCodeGrouping = { grouping ->
                                     closeMenu()
@@ -545,6 +584,8 @@ fun TokenListScreen(
                 }
             }
         } else {
+            val cardShape = tokenCardShape(tokenCardStyle)
+            val gridVerticalSpacing = if (tokenCardStyle == TokenCardStyle.COMPACT) 6.dp else 10.dp
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(minSize = 320.dp),
                 state = gridState,
@@ -555,7 +596,7 @@ fun TokenListScreen(
                     bottom = 96.dp,
                 ),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(gridVerticalSpacing),
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
@@ -590,8 +631,12 @@ fun TokenListScreen(
                         imageRefreshVersion = imageRefreshVersion,
                         isDragging = isDragging,
                         tokenTimerStyle = tokenTimerStyle,
+                        tokenCardStyle = tokenCardStyle,
+                        tokenRevealMode = tokenRevealMode,
                         tokenCodeGrouping = tokenCodeGrouping,
                         allowCopyWhenRevealed = copyToClipboardMode != CopyToClipboardMode.OFF,
+                        liveClockMillisProvider = { liveClockMillis.longValue },
+                        onResolveLiveTotpCode = onResolveLiveTotpCode,
                         onCardClick = onTokenCardClick,
                         onAdvanceHotp = onAdvanceHotp,
                         onCodeExpired = onTokenCodeExpired,
@@ -623,7 +668,7 @@ fun TokenListScreen(
                                 scaleX = dragScale
                                 scaleY = dragScale
                                 shadowElevation = dragElevation.toPx()
-                                shape = TokenCardShape
+                                shape = cardShape
                                 clip = false
                             },
                     )
@@ -957,6 +1002,8 @@ private fun TokenListOverflowMenu(
     currentSubMenu: OverflowSubMenu,
     themeMode: ThemeMode,
     tokenTimerStyle: TokenTimerStyle,
+    tokenCardStyle: TokenCardStyle,
+    tokenRevealMode: TokenRevealMode,
     tokenCodeGrouping: TokenCodeGrouping,
     authMode: AuthMode,
     copyToClipboardMode: CopyToClipboardMode,
@@ -973,6 +1020,8 @@ private fun TokenListOverflowMenu(
     onRequestSort: (TokenSortOrder) -> Unit,
     onSelectThemeMode: (ThemeMode) -> Unit,
     onSelectTokenTimerStyle: (TokenTimerStyle) -> Unit,
+    onSelectTokenCardStyle: (TokenCardStyle) -> Unit,
+    onSelectTokenRevealMode: (TokenRevealMode) -> Unit,
     onSelectTokenCodeGrouping: (TokenCodeGrouping) -> Unit,
     onSelectAuthMode: (AuthMode) -> Unit,
     onSelectCopyToClipboardMode: (CopyToClipboardMode) -> Unit,
@@ -1149,6 +1198,26 @@ private fun TokenListOverflowMenu(
                     onClick = { onSubMenuChange(OverflowSubMenu.TOKEN_TIMER_STYLE) },
                 )
                 DropdownMenuItem(
+                    text = { Text(text = stringResource(R.string.token_card_style)) },
+                    leadingIcon = {
+                        Icon(painter = painterResource(R.drawable.ic_token_style_24px), contentDescription = null)
+                    },
+                    trailingIcon = {
+                        Icon(painter = painterResource(R.drawable.ic_chevron_right_24px), contentDescription = null)
+                    },
+                    onClick = { onSubMenuChange(OverflowSubMenu.TOKEN_CARD_STYLE) },
+                )
+                DropdownMenuItem(
+                    text = { Text(text = stringResource(R.string.token_reveal_mode)) },
+                    leadingIcon = {
+                        Icon(painter = painterResource(R.drawable.ic_visibility_24px), contentDescription = null)
+                    },
+                    trailingIcon = {
+                        Icon(painter = painterResource(R.drawable.ic_chevron_right_24px), contentDescription = null)
+                    },
+                    onClick = { onSubMenuChange(OverflowSubMenu.TOKEN_REVEAL_MODE) },
+                )
+                DropdownMenuItem(
                     text = { Text(text = stringResource(R.string.token_code_grouping)) },
                     leadingIcon = {
                         Icon(painter = painterResource(R.drawable.ic_code_grouping_24px), contentDescription = null)
@@ -1196,6 +1265,40 @@ private fun TokenListOverflowMenu(
                     titleRes = R.string.timer_style_progress_bar,
                     selected = tokenTimerStyle == TokenTimerStyle.PROGRESS_BAR,
                     onClick = { onSelectTokenTimerStyle(TokenTimerStyle.PROGRESS_BAR) },
+                )
+            }
+
+            OverflowSubMenu.TOKEN_CARD_STYLE -> {
+                SubMenuHeader(
+                    titleRes = R.string.token_card_style,
+                    onBack = { onSubMenuChange(OverflowSubMenu.VISUAL) },
+                )
+                SubMenuRadioItem(
+                    titleRes = R.string.card_style_standard,
+                    selected = tokenCardStyle == TokenCardStyle.STANDARD,
+                    onClick = { onSelectTokenCardStyle(TokenCardStyle.STANDARD) },
+                )
+                SubMenuRadioItem(
+                    titleRes = R.string.card_style_compact,
+                    selected = tokenCardStyle == TokenCardStyle.COMPACT,
+                    onClick = { onSelectTokenCardStyle(TokenCardStyle.COMPACT) },
+                )
+            }
+
+            OverflowSubMenu.TOKEN_REVEAL_MODE -> {
+                SubMenuHeader(
+                    titleRes = R.string.token_reveal_mode,
+                    onBack = { onSubMenuChange(OverflowSubMenu.VISUAL) },
+                )
+                SubMenuRadioItem(
+                    titleRes = R.string.reveal_mode_tap,
+                    selected = tokenRevealMode == TokenRevealMode.TAP_TO_REVEAL,
+                    onClick = { onSelectTokenRevealMode(TokenRevealMode.TAP_TO_REVEAL) },
+                )
+                SubMenuRadioItem(
+                    titleRes = R.string.reveal_mode_always,
+                    selected = tokenRevealMode == TokenRevealMode.ALWAYS_REVEAL,
+                    onClick = { onSelectTokenRevealMode(TokenRevealMode.ALWAYS_REVEAL) },
                 )
             }
 

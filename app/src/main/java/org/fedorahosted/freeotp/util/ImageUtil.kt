@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import androidx.annotation.VisibleForTesting
 import androidx.core.net.toUri
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -26,6 +27,18 @@ class ImageUtil @Inject constructor(@param:ApplicationContext val context: Conte
         saveBitmapToFile(bitmap)
     }
 
+    suspend fun decodeBitmapForQrScan(uri: Uri): Bitmap = withContext(Dispatchers.IO) {
+        decodeUriToBitmapInternal(
+            uri = uri,
+            svgSizePx = SvgUtil.MAX_RENDER_SIZE_PX,
+            maxRasterDimensionPx = MAX_QR_SCAN_DIMENSION_PX,
+            maxHeaderDimensionPx = MAX_IMAGE_HEADER_DIMENSION_PX,
+            preferredConfig = Bitmap.Config.ARGB_8888,
+            disableDensityScaling = true,
+            sampleSizeCalculator = { w, h -> calculateQrInSampleSize(w, h) },
+        )
+    }
+
     private fun saveBitmapToFile(bitmap: Bitmap): Uri {
         val outputFile = File(context.filesDir, "image_${UUID.randomUUID()}.png")
 
@@ -40,6 +53,34 @@ class ImageUtil @Inject constructor(@param:ApplicationContext val context: Conte
 
     @Throws(IOException::class)
     private fun decodeUriToBitmap(uri: Uri): Bitmap {
+        return decodeUriToBitmapInternal(
+            uri = uri,
+            svgSizePx = MAX_SAVED_ICON_PX,
+            maxRasterDimensionPx = MAX_SAVED_ICON_PX,
+            maxHeaderDimensionPx = null,
+            preferredConfig = null,
+            disableDensityScaling = false,
+            sampleSizeCalculator = { w, h ->
+                calculateInSampleSize(
+                    width = w,
+                    height = h,
+                    reqWidth = MAX_SAVED_ICON_PX,
+                    reqHeight = MAX_SAVED_ICON_PX,
+                )
+            },
+        )
+    }
+
+    @Throws(IOException::class)
+    private fun decodeUriToBitmapInternal(
+        uri: Uri,
+        svgSizePx: Int,
+        maxRasterDimensionPx: Int,
+        maxHeaderDimensionPx: Int?,
+        preferredConfig: Bitmap.Config?,
+        disableDensityScaling: Boolean,
+        sampleSizeCalculator: (Int, Int) -> Int,
+    ): Bitmap {
         val mimeType = context.contentResolver.getType(uri)?.lowercase(Locale.ROOT)
         val pathLower = uri.lastPathSegment?.lowercase(Locale.ROOT).orEmpty()
         val isExplicitSvg = mimeType == "image/svg+xml" ||
@@ -50,8 +91,8 @@ class ImageUtil @Inject constructor(@param:ApplicationContext val context: Conte
             openStreamOrThrow(uri).use { stream ->
                 return SvgUtil.renderSvgToBitmap(
                     source = stream,
-                    requestedWidth = MAX_SAVED_ICON_PX,
-                    requestedHeight = MAX_SAVED_ICON_PX
+                    requestedWidth = svgSizePx,
+                    requestedHeight = svgSizePx,
                 )
             }
         }
@@ -62,8 +103,8 @@ class ImageUtil @Inject constructor(@param:ApplicationContext val context: Conte
             if (SvgUtil.looksLikeSvg(buffered)) {
                 SvgUtil.renderSvgToBitmap(
                     source = buffered,
-                    requestedWidth = MAX_SAVED_ICON_PX,
-                    requestedHeight = MAX_SAVED_ICON_PX
+                    requestedWidth = svgSizePx,
+                    requestedHeight = svgSizePx,
                 )
             } else {
                 null
@@ -73,28 +114,38 @@ class ImageUtil @Inject constructor(@param:ApplicationContext val context: Conte
             return sniffedSvg
         }
 
-        // Two-pass raster decode with downsampling so large camera photos never exhaust memory
+        // Two-pass raster decode with downsampling so large images never exhaust memory
         val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         openStreamOrThrow(uri).use { stream ->
             BitmapFactory.decodeStream(stream, null, boundsOpts)
         }
-        if (boundsOpts.outWidth <= 0 || boundsOpts.outHeight <= 0) {
+        if (
+            boundsOpts.outWidth <= 0 ||
+            boundsOpts.outHeight <= 0 ||
+            (maxHeaderDimensionPx != null &&
+                (boundsOpts.outWidth > maxHeaderDimensionPx || boundsOpts.outHeight > maxHeaderDimensionPx))
+        ) {
             throw IOException("Unsupported or corrupt image at $uri")
         }
 
         val decodeOpts = BitmapFactory.Options().apply {
-            inSampleSize = calculateInSampleSize(
-                width = boundsOpts.outWidth,
-                height = boundsOpts.outHeight,
-                reqWidth = MAX_SAVED_ICON_PX,
-                reqHeight = MAX_SAVED_ICON_PX
-            )
+            inSampleSize = sampleSizeCalculator(boundsOpts.outWidth, boundsOpts.outHeight)
+            if (preferredConfig != null) {
+                inPreferredConfig = preferredConfig
+            }
+            if (disableDensityScaling) {
+                inScaled = false
+            }
         }
         val decoded = openStreamOrThrow(uri).use { stream ->
             BitmapFactory.decodeStream(stream, null, decodeOpts)
         } ?: throw IOException("Failed to decode raster image at $uri")
 
-        return scaleDownIfNeeded(decoded, MAX_SAVED_ICON_PX)
+        val scaled = scaleDownIfNeeded(decoded, maxRasterDimensionPx)
+        if (scaled !== decoded) {
+            decoded.recycle()
+        }
+        return scaled
     }
 
     @Throws(IOException::class)
@@ -127,5 +178,26 @@ class ImageUtil @Inject constructor(@param:ApplicationContext val context: Conte
 
     companion object {
         internal const val MAX_SAVED_ICON_PX = 512
+        internal const val MAX_QR_SCAN_DIMENSION_PX = 3200
+        internal const val MAX_QR_SCAN_RAW_PIXELS = 6_000_000L
+        private const val MAX_IMAGE_HEADER_DIMENSION_PX = 32_768
+
+        @VisibleForTesting
+        internal fun calculateQrInSampleSize(
+            width: Int,
+            height: Int,
+            maxDimension: Int = MAX_QR_SCAN_DIMENSION_PX,
+            maxPixels: Long = MAX_QR_SCAN_RAW_PIXELS,
+        ): Int {
+            var sample = 1
+            while (
+                (width / sample) > maxDimension * 2 ||
+                (height / sample) > maxDimension * 2 ||
+                (width / sample).toLong() * (height / sample).toLong() > maxPixels
+            ) {
+                sample *= 2
+            }
+            return sample
+        }
     }
 }

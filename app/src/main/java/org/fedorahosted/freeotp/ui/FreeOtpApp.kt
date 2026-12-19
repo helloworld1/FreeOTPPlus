@@ -41,8 +41,10 @@ import org.fedorahosted.freeotp.ui.theme.FreeOtpTheme
 import org.fedorahosted.freeotp.ui.tokenlist.TokenListScreen
 import org.fedorahosted.freeotp.util.CopyToClipboardMode
 import org.fedorahosted.freeotp.util.ThemeMode
+import org.fedorahosted.freeotp.util.TokenCardStyle
 import org.fedorahosted.freeotp.util.TokenCodeGrouping
 import org.fedorahosted.freeotp.util.TokenQRCodeDecoder
+import org.fedorahosted.freeotp.util.TokenRevealMode
 import org.fedorahosted.freeotp.util.TokenTimerStyle
 import java.util.concurrent.ExecutorService
 
@@ -73,6 +75,8 @@ fun FreeOtpApp(
     onVaultLocked: () -> Unit,
     isSessionAuthenticated: () -> Boolean,
     onQrCodeScanned: (Uri) -> Unit,
+    onPickQrImage: () -> Unit = {},
+    onCancelQrImageDecode: () -> Unit = {},
     onPasteKeyUri: () -> Unit,
     onImportJson: () -> Unit,
     onImportKeyUri: () -> Unit,
@@ -85,6 +89,8 @@ fun FreeOtpApp(
     onRequestSort: (TokenSortOrder) -> Unit,
     onSelectThemeMode: (ThemeMode) -> Unit,
     onSelectTokenTimerStyle: (TokenTimerStyle) -> Unit,
+    onSelectTokenCardStyle: (TokenCardStyle) -> Unit,
+    onSelectTokenRevealMode: (TokenRevealMode) -> Unit,
     onSelectTokenCodeGrouping: (TokenCodeGrouping) -> Unit,
     onSelectAuthMode: (AuthMode) -> Unit,
     onSelectCopyToClipboardMode: (CopyToClipboardMode) -> Unit,
@@ -95,6 +101,8 @@ fun FreeOtpApp(
     val authState by viewModel.authStateFlow.collectAsStateWithLifecycle()
     val themeMode by viewModel.themeModeFlow.collectAsStateWithLifecycle()
     val tokenTimerStyle by viewModel.tokenTimerStyleFlow.collectAsStateWithLifecycle()
+    val tokenCardStyle by viewModel.tokenCardStyleFlow.collectAsStateWithLifecycle()
+    val tokenRevealMode by viewModel.tokenRevealModeFlow.collectAsStateWithLifecycle()
     val tokenCodeGrouping by viewModel.tokenCodeGroupingFlow.collectAsStateWithLifecycle()
     val authMode by viewModel.authModeFlow.collectAsStateWithLifecycle()
     val copyToClipboardMode by viewModel.copyToClipboardModeFlow.collectAsStateWithLifecycle()
@@ -103,6 +111,7 @@ fun FreeOtpApp(
     val imageRefreshVersion by viewModel.imageRefreshVersionFlow.collectAsStateWithLifecycle()
     val activeTokenCodes by viewModel.activeTokenCodesFlow.collectAsStateWithLifecycle()
     val scrollToTokenRequest by viewModel.scrollToTokenRequestFlow.collectAsStateWithLifecycle()
+    val isDecodingPickedQrImage by viewModel.isDecodingPickedQrImageFlow.collectAsStateWithLifecycle()
 
     val listState by viewModel.getTokenListState().collectAsStateWithLifecycle(
         initialValue = MainViewModel.TokenListState(
@@ -207,6 +216,11 @@ fun FreeOtpApp(
                                 onSelectThemeMode = onSelectThemeMode,
                                 tokenTimerStyle = tokenTimerStyle,
                                 onSelectTokenTimerStyle = onSelectTokenTimerStyle,
+                                tokenCardStyle = tokenCardStyle,
+                                onSelectTokenCardStyle = onSelectTokenCardStyle,
+                                tokenRevealMode = tokenRevealMode,
+                                onSelectTokenRevealMode = onSelectTokenRevealMode,
+                                onResolveLiveTotpCode = viewModel::resolveLiveTotpCode,
                                 tokenCodeGrouping = tokenCodeGrouping,
                                 onSelectTokenCodeGrouping = onSelectTokenCodeGrouping,
                                 onSelectAuthMode = onSelectAuthMode,
@@ -269,8 +283,11 @@ fun FreeOtpApp(
                                 tokenQRCodeDecoder = tokenQRCodeDecoder,
                                 executorService = executorService,
                                 snackbarHostState = snackbarHostState,
+                                isDecodingPickedImage = isDecodingPickedQrImage,
+                                onPickQrImage = onPickQrImage,
                                 onShowSnackbar = onShowSnackbar,
                                 onNavigateBack = {
+                                    onCancelQrImageDecode()
                                     if (navController.currentDestination?.route == FreeOtpDestination.SCAN_TOKEN) {
                                         navController.popBackStack()
                                     }

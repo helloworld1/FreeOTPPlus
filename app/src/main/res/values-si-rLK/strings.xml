@@ -9,6 +9,8 @@
     <string name="no_matching_tokens">ගැළපෙන ටෝකන හමු නොවීය.</string>
     <string name="add_token">ටෝකනයක් එක් කරන්න</string>
     <string name="scan_qr_code">QR කේතය පරිලෝකනය කරන්න</string>
+    <string name="pick_image_file">QR රූප ගොනුවක් තෝරන්න</string>
+    <string name="no_qr_code_found">රූපයේ QR කේතයක් හමු නොවීය</string>
     <string name="paste_key_uri">යතුරු URI අලවන්න</string>
     <string name="invalid_clipboard_key_uri">පසුරු පුවරුවේ වලංගු යතුරු URI එකක් නොමැත</string>
     <string name="interval">කාල පරතරය</string>
@@ -71,6 +73,12 @@
     <string name="token_timer_style">කාල ගණක විලාසය</string>
     <string name="timer_style_circle">වෘත්තය</string>
     <string name="timer_style_progress_bar">ප්‍රගති තීරුව</string>
+    <string name="token_card_style">ටෝකන විලාසය</string>
+    <string name="card_style_standard">සම්මත</string>
+    <string name="card_style_compact">සංයුක්ත</string>
+    <string name="token_reveal_mode">ටෝකන පෙන්වීම</string>
+    <string name="reveal_mode_tap">TOTP පෙන්වීමට තට්ටු කරන්න</string>
+    <string name="reveal_mode_always">සැමවිටම TOTP පෙන්වන්න</string>
     <string name="token_code_grouping">කේත කාණ්ඩකරණය</string>
     <string name="code_grouping_two_groups">කාණ්ඩ දෙකක්</string>
     <string name="code_grouping_three_groups">කාණ්ඩ තුනක්</string>

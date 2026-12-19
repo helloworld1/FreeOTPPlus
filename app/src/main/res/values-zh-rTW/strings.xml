@@ -9,6 +9,8 @@
     <string name="no_matching_tokens">找不到相符的權杖。</string>
     <string name="add_token">新增權杖</string>
     <string name="scan_qr_code">掃描 QR Code</string>
+    <string name="pick_image_file">選擇 QR Code 圖片檔案</string>
+    <string name="no_qr_code_found">圖片中找不到 QR Code</string>
     <string name="paste_key_uri">貼上金鑰 URI</string>
     <string name="invalid_clipboard_key_uri">剪貼簿不包含有效的金鑰 URI</string>
     <string name="interval">間隔</string>
@@ -71,6 +73,12 @@
     <string name="token_timer_style">計時器樣式</string>
     <string name="timer_style_circle">圓環</string>
     <string name="timer_style_progress_bar">進度列</string>
+    <string name="token_card_style">權杖樣式</string>
+    <string name="card_style_standard">標準</string>
+    <string name="card_style_compact">精簡</string>
+    <string name="token_reveal_mode">權杖顯示</string>
+    <string name="reveal_mode_tap">輕觸顯示 TOTP</string>
+    <string name="reveal_mode_always">始終顯示 TOTP</string>
     <string name="token_code_grouping">驗證碼分組</string>
     <string name="code_grouping_two_groups">兩組</string>
     <string name="code_grouping_three_groups">三組</string>

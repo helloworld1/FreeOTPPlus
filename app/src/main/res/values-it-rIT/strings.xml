@@ -9,6 +9,8 @@
     <string name="no_matching_tokens">Nessun token corrispondente trovato.</string>
     <string name="add_token">Aggiungi token</string>
     <string name="scan_qr_code">Scansiona codice QR</string>
+    <string name="pick_image_file">Scegli file immagine QR</string>
+    <string name="no_qr_code_found">Nessun codice QR trovato nell\'immagine</string>
     <string name="paste_key_uri">Incolla URI della chiave</string>
     <string name="invalid_clipboard_key_uri">Gli appunti non contengono un URI della chiave valido</string>
     <string name="interval">Intervallo</string>
@@ -71,6 +73,12 @@
     <string name="token_timer_style">Stile del timer</string>
     <string name="timer_style_circle">Cerchio</string>
     <string name="timer_style_progress_bar">Barra di avanzamento</string>
+    <string name="token_card_style">Stile del token</string>
+    <string name="card_style_standard">Standard</string>
+    <string name="card_style_compact">Compatto</string>
+    <string name="token_reveal_mode">Visualizzazione token</string>
+    <string name="reveal_mode_tap">Tocca per mostrare TOTP</string>
+    <string name="reveal_mode_always">Mostra sempre TOTP</string>
     <string name="token_code_grouping">Raggruppamento codice</string>
     <string name="code_grouping_two_groups">Due gruppi</string>
     <string name="code_grouping_three_groups">Tre gruppi</string>

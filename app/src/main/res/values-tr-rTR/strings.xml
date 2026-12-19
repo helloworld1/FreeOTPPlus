@@ -9,6 +9,8 @@
     <string name="no_matching_tokens">Eşleşen token bulunamadı.</string>
     <string name="add_token">Token Ekle</string>
     <string name="scan_qr_code">QR Kodunu Tara</string>
+    <string name="pick_image_file">QR görsel dosyası seç</string>
+    <string name="no_qr_code_found">Görselde QR kodu bulunamadı</string>
     <string name="paste_key_uri">Anahtar URI\'sini yapıştır</string>
     <string name="invalid_clipboard_key_uri">Panoda geçerli bir anahtar URI\'si yok</string>
     <string name="interval">Aralık</string>
@@ -71,6 +73,12 @@
     <string name="token_timer_style">Zamanlayıcı stili</string>
     <string name="timer_style_circle">Daire</string>
     <string name="timer_style_progress_bar">İlerleme çubuğu</string>
+    <string name="token_card_style">Token stili</string>
+    <string name="card_style_standard">Standart</string>
+    <string name="card_style_compact">Kompakt</string>
+    <string name="token_reveal_mode">Token görünürlüğü</string>
+    <string name="reveal_mode_tap">TOTP göstermek için dokun</string>
+    <string name="reveal_mode_always">TOTP\'yi her zaman göster</string>
     <string name="token_code_grouping">Kod gruplama</string>
     <string name="code_grouping_two_groups">İki grup</string>
     <string name="code_grouping_three_groups">Üç grup</string>

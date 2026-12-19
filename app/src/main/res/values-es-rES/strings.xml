@@ -9,6 +9,8 @@
     <string name="no_matching_tokens">No se encontraron tokens coincidentes.</string>
     <string name="add_token">Añadir token</string>
     <string name="scan_qr_code">Escanear código QR</string>
+    <string name="pick_image_file">Elegir archivo de imagen QR</string>
+    <string name="no_qr_code_found">No se encontró ningún código QR en la imagen</string>
     <string name="paste_key_uri">Pegar URI de clave</string>
     <string name="invalid_clipboard_key_uri">El portapapeles no contiene un URI de clave válido</string>
     <string name="interval">Intervalo</string>
@@ -71,6 +73,12 @@
     <string name="token_timer_style">Estilo del temporizador</string>
     <string name="timer_style_circle">Círculo</string>
     <string name="timer_style_progress_bar">Barra de progreso</string>
+    <string name="token_card_style">Estilo del token</string>
+    <string name="card_style_standard">Estándar</string>
+    <string name="card_style_compact">Compacto</string>
+    <string name="token_reveal_mode">Mostrar tokens</string>
+    <string name="reveal_mode_tap">Tocar para mostrar TOTP</string>
+    <string name="reveal_mode_always">Mostrar siempre TOTP</string>
     <string name="token_code_grouping">Agrupación de código</string>
     <string name="code_grouping_two_groups">Dos grupos</string>
     <string name="code_grouping_three_groups">Tres grupos</string>

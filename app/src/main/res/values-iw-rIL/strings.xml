@@ -9,6 +9,8 @@
     <string name="no_matching_tokens">לא נמצאו אסימונים תואמים.</string>
     <string name="add_token">הוספת אסימון</string>
     <string name="scan_qr_code">סריקת קוד QR</string>
+    <string name="pick_image_file">בחר קובץ תמונת QR</string>
+    <string name="no_qr_code_found">לא נמצא קוד QR בתמונה</string>
     <string name="paste_key_uri">הדבקת URI של מפתח</string>
     <string name="invalid_clipboard_key_uri">הלוח אינו מכיל URI תקין של מפתח</string>
     <string name="interval">מרווח</string>
@@ -71,6 +73,12 @@
     <string name="token_timer_style">סגנון טיימר</string>
     <string name="timer_style_circle">עיגול</string>
     <string name="timer_style_progress_bar">פס התקדמות</string>
+    <string name="token_card_style">סגנון אסימון</string>
+    <string name="card_style_standard">רגיל</string>
+    <string name="card_style_compact">קומפקטי</string>
+    <string name="token_reveal_mode">חשיפת אסימונים</string>
+    <string name="reveal_mode_tap">הקש לחשיפת TOTP</string>
+    <string name="reveal_mode_always">חשוף TOTP תמיד</string>
     <string name="token_code_grouping">קיבוץ קוד</string>
     <string name="code_grouping_two_groups">שתי קבוצות</string>
     <string name="code_grouping_three_groups">שלוש קבוצות</string>

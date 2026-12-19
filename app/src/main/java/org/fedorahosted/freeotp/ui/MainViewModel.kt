@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -30,27 +31,33 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.fedorahosted.freeotp.R
 import org.fedorahosted.freeotp.data.AuthMode
+import org.fedorahosted.freeotp.data.EncryptionType
 import org.fedorahosted.freeotp.data.InvalidEncryptionKeyException
 import org.fedorahosted.freeotp.data.MigrationUtil
 import org.fedorahosted.freeotp.data.OtpToken
 import org.fedorahosted.freeotp.data.OtpTokenDatabase
 import org.fedorahosted.freeotp.data.OtpTokenFactory
+import org.fedorahosted.freeotp.data.OtpTokenType
 import org.fedorahosted.freeotp.data.TokenCryptoManager
 import org.fedorahosted.freeotp.data.TokenImportMode
 import org.fedorahosted.freeotp.data.TokenSortOrder
 import org.fedorahosted.freeotp.data.legacy.ImportExportUtil
 import org.fedorahosted.freeotp.data.legacy.TokenCode
 import org.fedorahosted.freeotp.data.util.CryptoEngine
+import org.fedorahosted.freeotp.data.util.TokenCodeUtil
 import org.fedorahosted.freeotp.ui.components.PassphraseDraftSlot
 import org.fedorahosted.freeotp.util.AppSessionManager
 import org.fedorahosted.freeotp.util.CATEGORY_UNCATEGORIZED_VALUE
 import org.fedorahosted.freeotp.util.CopyToClipboardMode
 import org.fedorahosted.freeotp.util.Settings
 import org.fedorahosted.freeotp.util.ThemeMode
+import org.fedorahosted.freeotp.util.TokenCardStyle
 import org.fedorahosted.freeotp.util.TokenCodeGrouping
+import org.fedorahosted.freeotp.util.TokenRevealMode
 import org.fedorahosted.freeotp.util.TokenTimerStyle
 import java.io.File
 import java.security.GeneralSecurityException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import javax.crypto.Cipher
 import javax.inject.Inject
@@ -63,9 +70,24 @@ class MainViewModel @Inject constructor(
     private val otpTokenDatabase: OtpTokenDatabase,
     private val importFromUtil: ImportExportUtil,
     private val tokenCryptoManager: TokenCryptoManager,
+    private val tokenCodeUtil: TokenCodeUtil,
     private val appSessionManager: AppSessionManager,
     private val settings: Settings,
 ) : ViewModel() {
+
+    private data class LiveTotpFingerprint(
+        val secret: String,
+        val encryptionType: EncryptionType,
+        val period: Int,
+        val digits: Int,
+        val algorithm: String,
+        val issuer: String?,
+    )
+
+    private data class CachedLiveTotp(
+        val fingerprint: LiveTotpFingerprint,
+        val code: TokenCode,
+    )
 
     data class ActiveTokenCodeEntry(
         val code: TokenCode,
@@ -279,10 +301,16 @@ class MainViewModel @Inject constructor(
 
     private val _activeTokenCodes = MutableStateFlow<Map<Long, ActiveTokenCodeEntry>>(emptyMap())
     val activeTokenCodesFlow: StateFlow<Map<Long, ActiveTokenCodeEntry>> = _activeTokenCodes.asStateFlow()
+    private val liveTotpCache = ConcurrentHashMap<Long, CachedLiveTotp>()
+
+    private val _isDecodingPickedQrImage = MutableStateFlow(false)
+    val isDecodingPickedQrImageFlow: StateFlow<Boolean> = _isDecodingPickedQrImage.asStateFlow()
 
     val authStateFlow: StateFlow<AuthState> = appSessionManager.authState
     val themeModeFlow: StateFlow<ThemeMode> = settings.themeModeFlow
     val tokenTimerStyleFlow: StateFlow<TokenTimerStyle> = settings.tokenTimerStyleFlow
+    val tokenCardStyleFlow: StateFlow<TokenCardStyle> = settings.tokenCardStyleFlow
+    val tokenRevealModeFlow: StateFlow<TokenRevealMode> = settings.tokenRevealModeFlow
     val tokenCodeGroupingFlow: StateFlow<TokenCodeGrouping> = settings.tokenCodeGroupingFlow
     val authModeFlow: StateFlow<AuthMode> = settings.authModeFlow
     val copyToClipboardModeFlow: StateFlow<CopyToClipboardMode> = settings.copyToClipboardModeFlow
@@ -313,6 +341,8 @@ class MainViewModel @Inject constructor(
             appSessionManager.authState.collect { state ->
                 if (state == AuthState.UNAUTHENTICATED) {
                     _activeTokenCodes.value = emptyMap()
+                    liveTotpCache.clear()
+                    _isDecodingPickedQrImage.value = false
                     clearInFlightTokenActions()
                     _shareQrTokenId.value = null
                     _deleteTokenId.value = null
@@ -321,6 +351,11 @@ class MainViewModel @Inject constructor(
                     clearPendingVaultSetupMaterial()
                     pendingBiometricReenableAfterUnlock = false
                 }
+            }
+        }
+        viewModelScope.launch {
+            settings.tokenRevealModeFlow.drop(1).collect {
+                clearActiveTokenCodes()
             }
         }
         viewModelScope.launch {
@@ -1456,13 +1491,42 @@ class MainViewModel @Inject constructor(
         return entry.code
     }
 
+    fun resolveLiveTotpCode(token: OtpToken): TokenCode? {
+        if (token.tokenType != OtpTokenType.TOTP) return null
+        if (appSessionManager.authState.value != AuthState.AUTHENTICATED) return null
+        if (token.encryptionType == EncryptionType.ENCRYPTED && !tokenCryptoManager.isUnlocked()) return null
+
+        val fingerprint = LiveTotpFingerprint(
+            secret = token.secret,
+            encryptionType = token.encryptionType,
+            period = token.period,
+            digits = token.digits,
+            algorithm = token.algorithm,
+            issuer = token.issuer,
+        )
+        val cached = liveTotpCache[token.id]
+        if (cached != null && cached.fingerprint == fingerprint && !cached.code.currentCode.isNullOrEmpty()) {
+            return cached.code
+        }
+
+        val generated = runCatching { tokenCodeUtil.generateCurrentTotpCode(token) }.getOrNull()
+        if (generated == null || generated.currentCode.isNullOrEmpty()) {
+            liveTotpCache.remove(token.id)
+            return null
+        }
+        liveTotpCache[token.id] = CachedLiveTotp(fingerprint, generated)
+        return generated
+    }
+
     fun removeActiveTokenCode(tokenId: Long) {
+        liveTotpCache.remove(tokenId)
         _activeTokenCodes.update { existing ->
             if (tokenId in existing) existing - tokenId else existing
         }
     }
 
     fun clearActiveTokenCodes() {
+        liveTotpCache.clear()
         _activeTokenCodes.value = emptyMap()
     }
 
@@ -1560,8 +1624,14 @@ class MainViewModel @Inject constructor(
         return getTokenListState().map { it.tokens }
     }
 
+    internal fun setDecodingPickedQrImage(decoding: Boolean) {
+        _isDecodingPickedQrImage.value = decoding
+    }
+
     fun lockSession(clearQueuedExternalInputs: Boolean = false) {
+        liveTotpCache.clear()
         _activeTokenCodes.value = emptyMap()
+        _isDecodingPickedQrImage.value = false
         clearInFlightTokenActions()
         _shareQrTokenId.value = null
         _deleteTokenId.value = null
@@ -1630,6 +1700,7 @@ class MainViewModel @Inject constructor(
     }
 
     override fun onCleared() {
+        liveTotpCache.clear()
         clearInFlightTokenActions()
         scrubPassphraseDrafts()
         clearPendingExportSetupMaterial()

@@ -20,7 +20,7 @@ class TokenCodeUtil private constructor(
 
     constructor() : this(null, Unit)
 
-    fun generateTokenCode(otpToken: OtpToken): TokenCode {
+    fun generateTokenCode(otpToken: OtpToken, persistentHotp: Boolean = false): TokenCode {
         val cur = System.currentTimeMillis()
         val period = if (otpToken.period > 0) otpToken.period else 30
         val plaintextSecret = resolvePlaintextSecret(otpToken)
@@ -30,7 +30,7 @@ class TokenCodeUtil private constructor(
                 return TokenCode(
                     if (plaintextSecret != null) getHOTP(otpToken, plaintextSecret, otpToken.counter) else "",
                     cur,
-                    cur + period * 1000L
+                    if (persistentHotp) Long.MAX_VALUE else cur + period * 1000L
                 )
             OtpTokenType.TOTP -> {
                 val counter: Long = cur / 1000 / period
@@ -46,6 +46,21 @@ class TokenCodeUtil private constructor(
                 )
             }
         }
+    }
+
+    fun generateCurrentTotpCode(otpToken: OtpToken): TokenCode {
+        require(otpToken.tokenType == OtpTokenType.TOTP) {
+            "generateCurrentTotpCode only supports TOTP tokens"
+        }
+        val cur = System.currentTimeMillis()
+        val period = if (otpToken.period > 0) otpToken.period else 30
+        val plaintextSecret = resolvePlaintextSecret(otpToken)
+        val counter: Long = cur / 1000 / period
+        return TokenCode(
+            if (plaintextSecret != null) getHOTP(otpToken, plaintextSecret, counter) else "",
+            counter * period * 1000L,
+            (counter + 1) * period * 1000L
+        )
     }
 
     private fun resolvePlaintextSecret(otpToken: OtpToken): String? {

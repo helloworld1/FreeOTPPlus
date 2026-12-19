@@ -9,6 +9,8 @@
     <string name="no_matching_tokens">Geen ooreenstemmende kentekens gevind nie.</string>
     <string name="add_token">Voeg kenteken by</string>
     <string name="scan_qr_code">Skandeer QR-kode</string>
+    <string name="pick_image_file">Kies QR-beeldlêer</string>
+    <string name="no_qr_code_found">Geen QR-kode in beeld gevind nie</string>
     <string name="paste_key_uri">Plak sleutel-URI</string>
     <string name="invalid_clipboard_key_uri">Knipbord bevat nie \'n geldige sleutel-URI nie</string>
     <string name="interval">Interval</string>
@@ -71,6 +73,12 @@
     <string name="token_timer_style">Aftellerstyl</string>
     <string name="timer_style_circle">Sirkel</string>
     <string name="timer_style_progress_bar">Vorderingsbalk</string>
+    <string name="token_card_style">Kentekenstyl</string>
+    <string name="card_style_standard">Standaard</string>
+    <string name="card_style_compact">Kompak</string>
+    <string name="token_reveal_mode">Kentekenvertoning</string>
+    <string name="reveal_mode_tap">Tik om TOTP te wys</string>
+    <string name="reveal_mode_always">Wys TOTP altyd</string>
     <string name="token_code_grouping">Kodegroepering</string>
     <string name="code_grouping_two_groups">Twee groepe</string>
     <string name="code_grouping_three_groups">Drie groepe</string>

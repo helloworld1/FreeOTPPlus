@@ -9,6 +9,8 @@
     <string name="no_matching_tokens">لم يتم العثور على رموز مطابقة.</string>
     <string name="add_token">إضافة رمز</string>
     <string name="scan_qr_code">مسح رمز QR</string>
+    <string name="pick_image_file">اختر ملف صورة رمز QR</string>
+    <string name="no_qr_code_found">لم يتم العثور على رمز QR في الصورة</string>
     <string name="paste_key_uri">لصق رابط URI للمفتاح</string>
     <string name="invalid_clipboard_key_uri">لا تحتوي الحافظة على رابط URI صالح للمفتاح</string>
     <string name="interval">الفاصل الزمني</string>
@@ -71,6 +73,12 @@
     <string name="token_timer_style">نمط المؤقت</string>
     <string name="timer_style_circle">دائرة</string>
     <string name="timer_style_progress_bar">شريط التقدم</string>
+    <string name="token_card_style">نمط الرمز</string>
+    <string name="card_style_standard">قياسي</string>
+    <string name="card_style_compact">مدمج</string>
+    <string name="token_reveal_mode">إظهار الرموز</string>
+    <string name="reveal_mode_tap">انقر لإظهار TOTP</string>
+    <string name="reveal_mode_always">إظهار TOTP دائمًا</string>
     <string name="token_code_grouping">تجميع الرمز</string>
     <string name="code_grouping_two_groups">مجموعتان</string>
     <string name="code_grouping_three_groups">ثلاث مجموعات</string>

@@ -9,6 +9,8 @@
     <string name="no_matching_tokens">Відповідних ключів не знайдено.</string>
     <string name="add_token">Додати ключ</string>
     <string name="scan_qr_code">Сканувати QR-код</string>
+    <string name="pick_image_file">Вибрати файл зображення QR</string>
+    <string name="no_qr_code_found">На зображенні не знайдено QR-коду</string>
     <string name="paste_key_uri">Вставити URI ключа</string>
     <string name="invalid_clipboard_key_uri">Буфер обміну не містить дійсного URI ключа</string>
     <string name="interval">Інтервал</string>
@@ -71,6 +73,12 @@
     <string name="token_timer_style">Стиль таймера</string>
     <string name="timer_style_circle">Коло</string>
     <string name="timer_style_progress_bar">Смужка прогресу</string>
+    <string name="token_card_style">Стиль токена</string>
+    <string name="card_style_standard">Стандартний</string>
+    <string name="card_style_compact">Компактний</string>
+    <string name="token_reveal_mode">Показ токенів</string>
+    <string name="reveal_mode_tap">Торкніться, щоб показати TOTP</string>
+    <string name="reveal_mode_always">Завжди показувати TOTP</string>
     <string name="token_code_grouping">Групування коду</string>
     <string name="code_grouping_two_groups">Дві групи</string>
     <string name="code_grouping_three_groups">Три групи</string>
